@@ -26,7 +26,7 @@ type ChatHistory = {
 };
 
 // Correct API key
-const WORMGPT_API_KEY = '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';
+const WORMGPT_API_KEY = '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';
 const GEMINI_API_KEY = 'AIzaSyBxcEi24n2IhMOpU_QtyM3H0Ov9qDsFTx8';
 const WORMGPT_MODEL = 'cognitivecomputations/dolphin-mistral-24b-venice-edition:free';
 const GEMINI_MODEL = 'gemini-2.0-flash-exp';
