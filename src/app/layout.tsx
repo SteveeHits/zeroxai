@@ -4,8 +4,8 @@ import { Toaster } from "@/components/ui/toaster"
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = {
-  title: 'XeroxAI Assistant',
-  description: 'AI-powered document summarization',
+  title: 'WormGPT',
+  description: 'WormGPT Chat Interface',
 };
 
 export default function RootLayout({
