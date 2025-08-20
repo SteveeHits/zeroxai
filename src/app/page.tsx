@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from 'react';
-import { Send, Plus, Mic, Bot, Copy, History, Settings, Volume2, X, Square, Paperclip, Image, FileText, Code } from 'lucide-react';
+import { Send, Plus, Mic, Bot, Copy, History, Settings, Volume2, X, Square, Paperclip, Image, FileText, Code, Check, Trash2 } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,13 +31,15 @@ const GEMINI_API_KEY = 'AIzaSyBxcEi24n2IhMOpU_QtyM3H0Ov9qDsFTx8';
 const ZEROXAI_MODEL = 'cognitivecomputations/dolphin-mistral-24b-venice-edition:free';
 const GEMINI_MODEL = 'gemini-2.0-flash-exp';
 
+let recognition: any;
+
 export default function ZeroxAIChat() {
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [chatHistories, setChatHistories] = useState<ChatHistory[]>([]);
-  const [currentChatId, setCurrentChatId] = useState<string>('default');
+  const [currentChatId, setCurrentChatId] = useState<string>(`chat_${Date.now()}`);
   const [showHistory, setShowHistory] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [isVoiceMode, setIsVoiceMode] = useState(false);
@@ -54,6 +56,8 @@ export default function ZeroxAIChat() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [copyStatus, setCopyStatus] = useState<{[key: string]: boolean}>({});
+  const [isRecording, setIsRecording] = useState(false);
+  const [isFullScreen, setIsFullScreen] = useState(false);
 
   useEffect(() => {
     const getBatteryInfo = async () => {
@@ -90,7 +94,27 @@ export default function ZeroxAIChat() {
     
     updateTime();
     const interval = setInterval(updateTime, 60000);
-    return () => clearInterval(interval);
+
+    const handleFullScreenChange = () => {
+        setIsFullScreen(!!document.fullscreenElement);
+    };
+
+    document.addEventListener('fullscreenchange', handleFullScreenChange);
+    
+    // @ts-ignore
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.lang = 'en-US';
+      recognition.interimResults = true;
+    }
+
+
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('fullscreenchange', handleFullScreenChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -98,15 +122,17 @@ export default function ZeroxAIChat() {
     if (savedHistories) {
       try {
         const parsed = JSON.parse(savedHistories);
-        const historiesWithDates = parsed.map((history: any) => ({
-          ...history,
-          createdAt: new Date(history.createdAt),
-          messages: history.messages.map((msg: any) => ({
-            ...msg,
-            timestamp: new Date(msg.timestamp)
-          }))
-        }));
-        setChatHistories(historiesWithDates);
+        if (Array.isArray(parsed)) {
+            const historiesWithDates = parsed.map((history: any) => ({
+              ...history,
+              createdAt: new Date(history.createdAt),
+              messages: history.messages.map((msg: any) => ({
+                ...msg,
+                timestamp: new Date(msg.timestamp)
+              }))
+            }));
+            setChatHistories(historiesWithDates);
+        }
       } catch (e) {
         console.error('Failed to parse chat histories', e);
       }
@@ -114,8 +140,9 @@ export default function ZeroxAIChat() {
   }, []);
 
   useEffect(() => {
-    if (chatHistories.length > 0) {
-      localStorage.setItem('zeroxai_histories', JSON.stringify(chatHistories));
+    // Avoid saving empty chat histories
+    if (chatHistories.length > 0 && chatHistories.some(c => c.messages.length > 0)) {
+        localStorage.setItem('zeroxai_histories', JSON.stringify(chatHistories));
     }
   }, [chatHistories]);
 
@@ -125,9 +152,9 @@ export default function ZeroxAIChat() {
         const existingChatIndex = prev.findIndex(chat => chat.id === currentChatId);
         const newChatHistory: ChatHistory = {
           id: currentChatId,
-          title: messages[0]?.content.substring(0, 30) || `Chat ${prev.length + 1}`,
+          title: messages[0]?.content.substring(0, 30) || `New Chat`,
           messages,
-          createdAt: new Date()
+          createdAt: existingChatIndex >=0 ? prev[existingChatIndex].createdAt : new Date(),
         };
 
         if (existingChatIndex >= 0) {
@@ -135,7 +162,11 @@ export default function ZeroxAIChat() {
           updated[existingChatIndex] = newChatHistory;
           return updated;
         } else {
-          return [...prev, newChatHistory];
+          // Do not add empty chats to history
+          if (newChatHistory.messages.length > 0) {
+            return [...prev, newChatHistory];
+          }
+          return prev;
         }
       });
     }
@@ -164,8 +195,8 @@ export default function ZeroxAIChat() {
     if (voices.length > 0) {
       const preferredVoices = voices.filter(voice => 
         voiceType === 'female' 
-          ? voice.name.includes('Female') || voice.gender === 'female'
-          : voice.name.includes('Male') || voice.gender === 'male'
+          ? (voice.name.includes('Female') || (voice.gender && voice.gender === 'female'))
+          : (voice.name.includes('Male') || (voice.gender && voice.gender === 'male'))
       );
       
       if (preferredVoices.length > 0) {
@@ -178,6 +209,45 @@ export default function ZeroxAIChat() {
     speechSynthesis.speak(utterance);
     speechSynthesisRef.current = utterance;
   };
+  
+  const toggleRecording = () => {
+    if (!recognition) return;
+    if (isRecording) {
+      recognition.stop();
+    } else {
+      recognition.start();
+    }
+  };
+
+  useEffect(() => {
+    if (!recognition) return;
+
+    recognition.onstart = () => {
+      setIsRecording(true);
+    };
+
+    recognition.onend = () => {
+      setIsRecording(false);
+    };
+
+    recognition.onresult = (event: any) => {
+      let finalTranscript = '';
+      for (let i = event.resultIndex; i < event.results.length; ++i) {
+        if (event.results[i].isFinal) {
+          finalTranscript += event.results[i][0].transcript;
+        }
+      }
+      if (finalTranscript) {
+        setInput(prev => prev + finalTranscript);
+      }
+    };
+    
+    recognition.onerror = (event: any) => {
+      console.error("Speech recognition error:", event.error);
+      setError("Speech recognition error: " + event.error);
+      setIsRecording(false);
+    }
+  }, []);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -339,9 +409,10 @@ export default function ZeroxAIChat() {
     setError(null);
 
     try {
-      if (input.toLowerCase().includes('what\'s my battery') || 
-          input.toLowerCase().includes('battery level') ||
-          input.toLowerCase().includes('battery status')) {
+      const lowerCaseInput = input.toLowerCase();
+      if (lowerCaseInput.includes("what's my battery") || 
+          lowerCaseInput.includes("battery level") ||
+          lowerCaseInput.includes('battery status')) {
         if (batteryInfo) {
           const batteryStatus = batteryInfo.charging ? 'charging' : 'not charging';
           const response = `Your device's battery is at ${batteryInfo.level}%. It is currently ${batteryStatus}.`;
@@ -353,7 +424,7 @@ export default function ZeroxAIChat() {
             timestamp: new Date(),
           }]);
         } else {
-          const response = "Battery information is not available on your device.";
+          const response = "I couldn't retrieve battery information from your device.";
           
           setMessages(prev => [...prev, {
             id: (Date.now() + 1).toString(),
@@ -366,8 +437,8 @@ export default function ZeroxAIChat() {
         return;
       }
 
-      if (input.toLowerCase().includes('what time is it') || 
-          input.toLowerCase().includes('current time')) {
+      if (lowerCaseInput.includes('what time is it') || 
+          lowerCaseInput.includes('current time')) {
         const response = `The current time is ${currentTime} on ${currentDate}.`;
         
         setMessages(prev => [...prev, {
@@ -390,23 +461,14 @@ export default function ZeroxAIChat() {
       }]);
     } catch (err: any) {
       console.error('API Error:', err);
-      if (axios.isAxiosError(err) && err.response) {
-        setError(`Error: ${err.response.status} - ${JSON.stringify(err.response.data)}`);
-        setMessages(prev => [...prev, {
-            id: (Date.now() + 3).toString(),
-            content: `Error: ${err.response.status} - ${JSON.stringify(err.response.data)}`,
-            role: 'assistant',
-            timestamp: new Date(),
-        }]);
-      } else {
-        setError(`Error: ${err.message || 'Failed to get response'}`);
-        setMessages(prev => [...prev, {
+      const errorMessage = err.response?.data?.error?.message || err.message || 'Failed to get response';
+      setError(`Error: ${errorMessage}`);
+      setMessages(prev => [...prev, {
           id: (Date.now() + 3).toString(),
-          content: `Error: ${err.message || 'Failed to get response from ZeroxAI. Please try again.'}`,
+          content: `Error: ${errorMessage}`,
           role: 'assistant',
           timestamp: new Date(),
-        }]);
-      }
+      }]);
     } finally {
       setIsLoading(false);
     }
@@ -416,6 +478,7 @@ export default function ZeroxAIChat() {
     if (speechSynthesis.speaking) {
       speechSynthesis.cancel();
     }
+    // We might want to add a way to stop the API request as well if possible
   };
 
   const createNewChat = () => {
@@ -444,7 +507,9 @@ export default function ZeroxAIChat() {
     setEditTitle(chat.title);
   };
 
-  const saveEdit = () => {
+  const saveEdit = (e: React.MouseEvent | React.FormEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
     if (editingChatId) {
       setChatHistories(prev => 
         prev.map(chat => 
@@ -457,7 +522,9 @@ export default function ZeroxAIChat() {
 
   const deleteAllChats = () => {
     setChatHistories([]);
-    createNewChat();
+    setMessages([]);
+    setCurrentChatId(`chat_${Date.now()}`);
+    localStorage.removeItem('zeroxai_histories');
   };
 
   const toggleVoiceMode = () => {
@@ -469,11 +536,22 @@ export default function ZeroxAIChat() {
     }
   };
 
+  const toggleFullScreen = () => {
+    if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen();
+    } else {
+        if (document.exitFullscreen) {
+            document.exitFullscreen();
+        }
+    }
+  };
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView();
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
   const formatMessage = (content: string) => {
+    if (!content) return null;
     const codeBlockRegex = /```(\w+)?\n([\s\S]*?)```/g;
     const parts: (string | JSX.Element)[] = [];
     let lastIndex = 0;
@@ -486,17 +564,18 @@ export default function ZeroxAIChat() {
 
       const language = match[1] || 'text';
       const code = match[2];
+      const codeBlockId = `code-${match.index}`;
       parts.push(
-        <div key={`code-${match.index}`} className="my-3 relative">
+        <div key={codeBlockId} className="my-3 relative group/code">
           <div className="flex items-center justify-between bg-secondary/30 border border-border rounded-t-lg px-3 py-2">
             <span className="text-muted-foreground text-xs font-mono">{language}</span>
             <Button 
               size="sm" 
               variant="ghost" 
               className="text-muted-foreground hover:text-foreground hover:bg-accent h-6 w-6 p-0"
-              onClick={() => copyToClipboard(code, `code-${match.index}`)}
+              onClick={() => copyToClipboard(code, codeBlockId)}
             >
-              <Copy className="w-3 h-3" />
+              {copyStatus[codeBlockId] ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
             </Button>
           </div>
           <pre className="bg-secondary/20 border-x border-b border-border rounded-b-lg p-3 overflow-x-auto">
@@ -550,216 +629,368 @@ export default function ZeroxAIChat() {
   };
 
   return (
-    <div className="flex h-screen w-full flex-col bg-background text-foreground">
-      <header className="p-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                onClick={() => setShowHistory(!showHistory)}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <History className="w-5 h-5" />
-              </Button>
+    <div className="flex h-screen w-full bg-background text-foreground">
+       {showHistory && (
+        <div className="fixed inset-y-0 left-0 w-full max-w-xs bg-secondary/30 backdrop-blur-sm border-r border-border z-50 flex flex-col p-3 transition-transform transform translate-x-0">
+          <div className="flex justify-between items-center mb-3">
+            <h2 className="text-lg font-semibold">Chat History</h2>
+            <Button 
+              variant="ghost" 
+              size="icon" 
+              onClick={() => setShowHistory(false)}
+              className="text-muted-foreground hover:text-foreground h-8 w-8"
+            >
+              <X className="w-4 h-4" />
+            </Button>
           </div>
-          <h1 className="text-xl font-headline font-bold text-gradient">ZeroxAI</h1>
-          <div className="flex items-center gap-2">
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                onClick={() => setShowSettings(!showSettings)}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <Settings className="w-5 h-5" />
-              </Button>
+          <div className="flex flex-col gap-2">
+            <Button onClick={createNewChat} variant="outline" className="justify-start">
+              <Plus className="mr-2 h-4 w-4" /> New Chat
+            </Button>
+            <Button onClick={deleteAllChats} variant="destructive" className="justify-start">
+                <Trash2 className="mr-2 h-4 w-4" /> Delete All
+            </Button>
           </div>
-      </header>
-      <main className="flex-1 flex flex-col p-4 overflow-hidden">
-        <div className="flex-1 overflow-y-auto pr-4 space-y-4">
-            {messages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full text-center">
-                <h2 className="text-5xl font-headline font-bold text-gradient">Hello, User</h2>
-                <p className="text-muted-foreground mt-2">How can I help you today?</p>
-            </div>
-            ) : (
-            <>
-                {messages.map((message) => (
-                <div
-                    key={message.id}
-                    className={`flex items-start gap-3 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
+          <div className="mt-4 flex-1 overflow-y-auto space-y-2 pr-1">
+              {chatHistories.slice().reverse().map(chat => (
+                <div 
+                  key={chat.id}
+                  className={`p-2 rounded-lg cursor-pointer text-sm border ${
+                    currentChatId === chat.id 
+                      ? 'bg-primary/20 border-primary' 
+                      : 'bg-secondary/50 border-border hover:bg-accent'
+                  }`}
+                  onClick={() => editingChatId !== chat.id && loadChat(chat)}
                 >
-                    {message.role === 'assistant' && (
-                    <Avatar className="w-8 h-8 flex-shrink-0 bg-gradient-to-tr from-primary to-purple-500">
-                        <AvatarFallback className="bg-transparent text-white">
-                        <Bot className="w-5 h-5" />
-                        </AvatarFallback>
-                    </Avatar>
-                    )}
-                    <div
-                    className={`max-w-[80%] rounded-2xl px-4 py-2.5 relative ${
-                        message.role === 'user'
-                        ? 'bg-primary text-primary-foreground rounded-br-none'
-                        : 'bg-secondary text-secondary-foreground rounded-bl-none'
-                    }`}
-                    >
-                    <div className="text-sm whitespace-pre-wrap">
-                        {formatMessage(message.content)}
-                    </div>
-                    {renderFilePreview(message)}
-                    <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  {editingChatId === chat.id ? (
+                    <form onSubmit={saveEdit} className="flex gap-1 items-center">
+                      <Input
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                        className="h-8 text-xs"
+                        autoFocus
+                        onBlur={(e) => saveEdit(e)}
+                      />
+                      <Button 
+                        type="submit"
+                        size="icon" 
+                        className="h-7 w-7"
+                      >
+                        <Check className="w-4 h-4" />
+                      </Button>
+                    </form>
+                  ) : (
+                    <div className="flex justify-between items-center group">
+                      <div className="truncate pr-2">{chat.title}</div>
+                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                         <Button 
-                        size="sm" 
-                        variant="ghost" 
-                        className="text-muted-foreground hover:text-foreground h-6 w-6 p-0"
-                        onClick={() => copyToClipboard(message.content, message.id)}
+                          size="icon" 
+                          variant="ghost" 
+                          className="h-6 w-6"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            startEditing(chat);
+                          }}
                         >
-                        {copyStatus[message.id] ? (
-                            <Check className="w-3 h-3 text-green-500" />
-                        ) : (
-                            <Copy className="w-3 h-3" />
-                        )}
+                          <Settings className="w-3.5 h-3.5" />
                         </Button>
+                        <Button 
+                          size="icon" 
+                          variant="ghost" 
+                           className="h-6 w-6 hover:bg-destructive/20 hover:text-destructive"
+                          onClick={(e) => deleteChat(chat.id, e)}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
                     </div>
-                    </div>
+                  )}
                 </div>
-                ))}
-            </>
-            )}
-            {isAnalyzing && (
-            <div className="flex justify-start items-start gap-3">
-                <Avatar className="w-8 h-8 flex-shrink-0 bg-gradient-to-tr from-primary to-purple-500">
-                    <AvatarFallback className="bg-transparent text-white">
-                        <Bot className="w-5 h-5" />
-                    </AvatarFallback>
-                </Avatar>
-                <div className="flex items-center bg-secondary text-secondary-foreground rounded-2xl rounded-bl-none px-4 py-2.5">
-                    <div className="flex space-x-1 mr-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0s]"></div>
-                        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0.2s]"></div>
-                        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0.4s]"></div>
-                    </div>
-                    <span className="text-sm">AI is analyzing...</span>
-                </div>
+              ))}
             </div>
-            )}
-            {isLoading && !isAnalyzing && (
-            <div className="flex justify-start items-start gap-3">
-                <Avatar className="w-8 h-8 flex-shrink-0 bg-gradient-to-tr from-primary to-purple-500">
-                    <AvatarFallback className="bg-transparent text-white">
-                    <Bot className="w-5 h-5" />
-                    </AvatarFallback>
-                </Avatar>
-                <div className="flex items-center bg-secondary text-secondary-foreground rounded-2xl rounded-bl-none px-4 py-2.5">
-                    <div className="flex space-x-1 mr-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0s]"></div>
-                        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0.2s]"></div>
-                        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0.4s]"></div>
+        </div>
+       )}
+
+      {showSettings && (
+        <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setShowSettings(false)}>
+            <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md bg-secondary border border-border rounded-lg z-50 p-6 shadow-lg" onClick={(e) => e.stopPropagation()}>
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-xl font-semibold">Settings</h3>
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  onClick={() => setShowSettings(false)}
+                  className="text-muted-foreground hover:text-foreground h-8 w-8"
+                >
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+              <div className="space-y-4">
+                <div className="flex items-center justify-between p-3 bg-background/50 rounded-lg border border-border">
+                  <div>
+                    <div className="font-medium">Voice Mode</div>
+                    <div className="text-muted-foreground text-sm">Enable text-to-speech for responses</div>
+                  </div>
+                  <Button 
+                    size="sm" 
+                    variant={isVoiceMode ? "default" : "outline"}
+                    className="w-20"
+                    onClick={toggleVoiceMode}
+                  >
+                    {isVoiceMode ? 'ON' : 'OFF'}
+                  </Button>
+                </div>
+                
+                {isVoiceMode && (
+                  <div className="flex items-center justify-between p-3 bg-background/50 rounded-lg border border-border">
+                    <div>
+                      <div className="font-medium">Voice Type</div>
+                      <div className="text-muted-foreground text-sm">Select the assistant's voice</div>
+                    </div>
+                    <Select value={voiceType} onValueChange={(value) => setVoiceType(value as 'male' | 'female')}>
+                      <SelectTrigger className="w-36">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="female">Female</SelectItem>
+                        <SelectItem value="male">Male</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                 <div className="flex items-center justify-between p-3 bg-background/50 rounded-lg border border-border">
+                    <div>
+                        <div className="font-medium">Full Screen</div>
+                        <div className="text-muted-foreground text-sm">Toggle full screen mode</div>
                     </div>
                     <Button 
                         size="sm" 
-                        variant="ghost" 
-                        className="text-muted-foreground hover:text-foreground h-6 w-6 p-0"
-                        onClick={stopResponse}
+                        variant={isFullScreen ? "default" : "outline"}
+                        className="w-20"
+                        onClick={toggleFullScreen}
                     >
-                        <Square className="w-3 h-3" />
+                        {isFullScreen ? 'Exit' : 'Enter'}
                     </Button>
                 </div>
+              </div>
             </div>
-            )}
-            {error && (
-            <div className="flex justify-center">
-                <div className="text-destructive text-sm py-2">{error}</div>
-            </div>
-            )}
-            <div ref={messagesEndRef} />
         </div>
-        <div className="mt-4">
-            {selectedFile && (
-            <div className="mb-2 flex items-center justify-between bg-secondary/50 rounded-lg px-3 py-2 border border-border">
-                <div className="flex items-center gap-2 overflow-hidden">
-                {previewImage ? (
-                    <img 
-                    src={previewImage} 
-                    alt="Preview" 
-                    className="w-10 h-10 object-cover rounded"
-                    />
-                ) : (
-                    <div className="w-10 h-10 flex items-center justify-center bg-secondary rounded">
-                    <FileText className="w-5 h-5 text-primary" />
-                    </div>
-                )}
-                <div className="text-sm overflow-hidden">
-                    <div className="text-foreground truncate">{selectedFile.name}</div>
-                    <div className="text-muted-foreground text-xs">{(selectedFile.size / 1024).toFixed(2)} KB</div>
-                </div>
-                </div>
+      )}
+
+      <div className="flex h-full w-full flex-col">
+        <header className="p-4 flex items-center justify-between border-b border-border">
+            <div className="flex items-center gap-2">
                 <Button 
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="text-muted-foreground hover:text-foreground h-8 w-8"
-                onClick={removeSelectedFile}
+                  variant="ghost" 
+                  size="icon" 
+                  onClick={() => setShowHistory(!showHistory)}
+                  className="text-muted-foreground hover:text-foreground"
                 >
-                <X className="w-4 h-4" />
+                  <History className="w-5 h-5" />
                 </Button>
             </div>
-            )}
-             <form onSubmit={handleSubmit} className="relative">
-                <Textarea
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    placeholder="Ask ZeroxAI..."
-                    className="w-full resize-none bg-secondary border-none rounded-2xl py-3 pl-12 pr-28 focus:ring-1 focus:ring-primary"
-                    rows={1}
-                    onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                            e.preventDefault();
-                            handleSubmit(e);
-                        }
-                    }}
-                />
-                <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center">
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="text-muted-foreground hover:text-primary h-8 w-8"
-                        onClick={triggerFileInput}
-                        >
-                        <Plus className="h-5 w-5" />
-                    </Button>
-                </div>
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center">
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="text-muted-foreground hover:text-primary h-8 w-8"
-                        onClick={toggleVoiceMode}
-                        >
-                        <Mic className="h-5 w-5" />
-                    </Button>
-                    <Button 
-                        type="submit" 
-                        size="icon" 
-                        className="h-8 w-8 rounded-lg bg-primary hover:bg-primary/90"
-                        disabled={(input.trim() === '' && !selectedFile) || isLoading}
-                    >
-                        <Send className="h-4 w-4" />
-                    </Button>
-                </div>
-             </form>
-        </div>
-      </main>
-
-      <input
-        type="file"
-        ref={fileInputRef}
-        onChange={handleFileSelect}
-        className="hidden"
-        accept="image/*,text/*,.js,.ts,.jsx,.tsx,.py,.html,.css,.json,.md"
-      />
-
+            <h1 className="text-xl font-headline font-bold text-gradient">ZeroxAI</h1>
+            <div className="flex items-center gap-2">
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  onClick={() => setShowSettings(!showSettings)}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <Settings className="w-5 h-5" />
+                </Button>
+            </div>
+        </header>
+        <main className="flex-1 flex flex-col p-4 overflow-hidden">
+          <div className="flex-1 overflow-y-auto pr-4 space-y-4">
+              {messages.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-full text-center">
+                  <h2 className="text-5xl font-headline font-bold text-gradient">Hello, User</h2>
+                  <p className="text-muted-foreground mt-2">How can I help you today?</p>
+              </div>
+              ) : (
+              <>
+                  {messages.map((message) => (
+                  <div
+                      key={message.id}
+                      className={`flex items-start gap-3 group ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  >
+                      {message.role === 'assistant' && (
+                      <Avatar className="w-8 h-8 flex-shrink-0 bg-gradient-to-tr from-primary to-purple-500">
+                          <AvatarFallback className="bg-transparent text-white">
+                          <Bot className="w-5 h-5" />
+                          </AvatarFallback>
+                      </Avatar>
+                      )}
+                      <div
+                      className={`max-w-[80%] rounded-2xl px-4 py-2.5 relative ${
+                          message.role === 'user'
+                          ? 'bg-primary text-primary-foreground rounded-br-none'
+                          : 'bg-secondary text-secondary-foreground rounded-bl-none'
+                      }`}
+                      >
+                          <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Button 
+                            size="sm" 
+                            variant="ghost" 
+                            className="text-muted-foreground hover:text-foreground h-6 w-6 p-0"
+                            onClick={() => copyToClipboard(message.content, message.id)}
+                            >
+                            {copyStatus[message.id] ? (
+                                <Check className="w-3 h-3 text-green-500" />
+                            ) : (
+                                <Copy className="w-3 h-3" />
+                            )}
+                            </Button>
+                          </div>
+                          <div className="text-sm whitespace-pre-wrap pr-6">
+                              {formatMessage(message.content)}
+                          </div>
+                          {renderFilePreview(message)}
+                      </div>
+                  </div>
+                  ))}
+              </>
+              )}
+              {isAnalyzing && (
+              <div className="flex justify-start items-start gap-3">
+                  <Avatar className="w-8 h-8 flex-shrink-0 bg-gradient-to-tr from-primary to-purple-500">
+                      <AvatarFallback className="bg-transparent text-white">
+                          <Bot className="w-5 h-5" />
+                      </AvatarFallback>
+                  </Avatar>
+                  <div className="flex items-center bg-secondary text-secondary-foreground rounded-2xl rounded-bl-none px-4 py-2.5">
+                      <div className="flex space-x-1 mr-2">
+                          <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0s]"></div>
+                          <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0.2s]"></div>
+                          <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0.4s]"></div>
+                      </div>
+                      <span className="text-sm">AI is analyzing...</span>
+                  </div>
+              </div>
+              )}
+              {isLoading && !isAnalyzing && (
+              <div className="flex justify-start items-start gap-3">
+                  <Avatar className="w-8 h-8 flex-shrink-0 bg-gradient-to-tr from-primary to-purple-500">
+                      <AvatarFallback className="bg-transparent text-white">
+                      <Bot className="w-5 h-5" />
+                      </AvatarFallback>
+                  </Avatar>
+                  <div className="flex items-center bg-secondary text-secondary-foreground rounded-2xl rounded-bl-none px-4 py-2.5">
+                      <div className="flex space-x-1 mr-2">
+                          <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0s]"></div>
+                          <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0.2s]"></div>
+                          <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0.4s]"></div>
+                      </div>
+                      <Button 
+                          size="sm" 
+                          variant="ghost" 
+                          className="text-muted-foreground hover:text-foreground h-6 w-6 p-0"
+                          onClick={stopResponse}
+                      >
+                          <Square className="w-3 h-3" />
+                      </Button>
+                  </div>
+              </div>
+              )}
+              {error && (
+              <div className="flex justify-center">
+                  <div className="text-destructive text-sm py-2 px-4 bg-destructive/10 border border-destructive/30 rounded-md">{error}</div>
+              </div>
+              )}
+              <div ref={messagesEndRef} />
+          </div>
+          <div className="mt-4 px-4 pb-4">
+              {selectedFile && (
+              <div className="mb-2 flex items-center justify-between bg-secondary/50 rounded-lg px-3 py-2 border border-border">
+                  <div className="flex items-center gap-2 overflow-hidden">
+                  {previewImage ? (
+                      <img 
+                      src={previewImage} 
+                      alt="Preview" 
+                      className="w-10 h-10 object-cover rounded"
+                      />
+                  ) : (
+                      <div className="w-10 h-10 flex items-center justify-center bg-secondary rounded">
+                      <FileText className="w-5 h-5 text-primary" />
+                      </div>
+                  )}
+                  <div className="text-sm overflow-hidden">
+                      <div className="text-foreground truncate">{selectedFile.name}</div>
+                      <div className="text-muted-foreground text-xs">{(selectedFile.size / 1024).toFixed(2)} KB</div>
+                  </div>
+                  </div>
+                  <Button 
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="text-muted-foreground hover:text-foreground h-8 w-8"
+                  onClick={removeSelectedFile}
+                  >
+                  <X className="w-4 h-4" />
+                  </Button>
+              </div>
+              )}
+              <div className="flex items-center gap-2 mb-2">
+                <Button
+                    type="button"
+                    variant={isRecording ? "destructive" : "ghost"}
+                    size="icon"
+                    className={`text-muted-foreground hover:text-primary h-8 w-8 ${isRecording ? 'text-red-500' : ''}`}
+                    onClick={toggleRecording}
+                >
+                    <Mic className="h-5 w-5" />
+                </Button>
+                {isRecording && <span className="text-sm text-primary animate-pulse">Recording...</span>}
+              </div>
+               <form onSubmit={handleSubmit} className="relative">
+                  <Textarea
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      placeholder="Ask ZeroxAI..."
+                      className="w-full resize-none bg-secondary border-none rounded-2xl py-3 pl-12 pr-12 focus:ring-1 focus:ring-primary"
+                      rows={1}
+                      onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                              e.preventDefault();
+                              handleSubmit(e);
+                          }
+                      }}
+                  />
+                  <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center">
+                      <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="text-muted-foreground hover:text-primary h-8 w-8"
+                          onClick={triggerFileInput}
+                          >
+                          <Plus className="h-5 w-5" />
+                      </Button>
+                  </div>
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center">
+                      <Button 
+                          type="submit" 
+                          size="icon" 
+                          className="h-8 w-8 rounded-lg bg-primary hover:bg-primary/90"
+                          disabled={(input.trim() === '' && !selectedFile) || isLoading}
+                      >
+                          <Send className="h-4 w-4" />
+                      </Button>
+                  </div>
+               </form>
+          </div>
+        </main>
+  
+        <input
+          type="file"
+          ref={fileInputRef}
+          onChange={handleFileSelect}
+          className="hidden"
+          accept="image/*,text/*,.js,.ts,.jsx,.tsx,.py,.html,.css,.json,.md"
+        />
+  
+      </div>
     </div>
   );
 }
