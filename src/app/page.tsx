@@ -28,7 +28,7 @@ type ChatHistory = {
 
 const ZEROXAI_API_KEY = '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';
 const GEMINI_API_KEY = 'AIzaSyBxcEi24n2IhMOpU_QtyM3H0Ov9qDsFTx8';
-const ZEROXAI_MODEL = 'cognitivecomputations/dolphin-mistral-24b-venice-edition:free';
+const ZEROXAI_MODEL = 'openrouter/auto';
 const GEMINI_MODEL = 'gemini-2.0-flash-exp';
 
 let recognition: any;
@@ -101,6 +101,14 @@ export default function ZeroxAIChat() {
 
     document.addEventListener('fullscreenchange', handleFullScreenChange);
     
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('fullscreenchange', handleFullScreenChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    // Moved SpeechRecognition initialization to a separate useEffect to handle client-side only logic
     // @ts-ignore
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRecognition) {
@@ -108,13 +116,33 @@ export default function ZeroxAIChat() {
       recognition.continuous = true;
       recognition.lang = 'en-US';
       recognition.interimResults = true;
+
+      recognition.onstart = () => {
+        setIsRecording(true);
+      };
+
+      recognition.onend = () => {
+        setIsRecording(false);
+      };
+
+      recognition.onresult = (event: any) => {
+        let finalTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          if (event.results[i].isFinal) {
+            finalTranscript += event.results[i][0].transcript;
+          }
+        }
+        if (finalTranscript) {
+          setInput(prev => prev + finalTranscript);
+        }
+      };
+      
+      recognition.onerror = (event: any) => {
+        console.error("Speech recognition error:", event.error);
+        setError("Speech recognition error: " + event.error);
+        setIsRecording(false);
+      }
     }
-
-
-    return () => {
-      clearInterval(interval)
-      document.removeEventListener('fullscreenchange', handleFullScreenChange);
-    };
   }, []);
 
   useEffect(() => {
@@ -218,36 +246,6 @@ export default function ZeroxAIChat() {
       recognition.start();
     }
   };
-
-  useEffect(() => {
-    if (!recognition) return;
-
-    recognition.onstart = () => {
-      setIsRecording(true);
-    };
-
-    recognition.onend = () => {
-      setIsRecording(false);
-    };
-
-    recognition.onresult = (event: any) => {
-      let finalTranscript = '';
-      for (let i = event.resultIndex; i < event.results.length; ++i) {
-        if (event.results[i].isFinal) {
-          finalTranscript += event.results[i][0].transcript;
-        }
-      }
-      if (finalTranscript) {
-        setInput(prev => prev + finalTranscript);
-      }
-    };
-    
-    recognition.onerror = (event: any) => {
-      console.error("Speech recognition error:", event.error);
-      setError("Speech recognition error: " + event.error);
-      setIsRecording(false);
-    }
-  }, []);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
