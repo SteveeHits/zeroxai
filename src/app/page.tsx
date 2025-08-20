@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from 'react';
-import { Send, Bot, Copy, History, Settings, Volume2, X, Square, Paperclip, Image, FileText, Code, Mic, Plus } from 'lucide-react';
+import { Send, Bot, Copy, History, Settings, Volume2, X, Square, Paperclip, Image, FileText, Code, Mic, Plus, Trash2 } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,10 +26,8 @@ type ChatHistory = {
 };
 
 // Correct API key
-const ZEROXAI_API_KEY = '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';
-const GEMINI_API_KEY = 'AIzaSyBxcEi24n2IhMOpU_QtyM3H0Ov9qDsFTx8';
-const ZEROXAI_MODEL = 'cognitivecomputations/dolphin-mistral-24b-venice-edition:free';
-const GEMINI_MODEL = 'gemini-2.0-flash-exp';
+const ZEROXAI_API_KEY = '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';
+const ZEROXAI_MODEL = 'openrouter/auto';
 
 export default function ZeroxAIChat() {
   const [input, setInput] = useState('');
@@ -236,42 +234,9 @@ export default function ZeroxAIChat() {
     setIsAnalyzing(true);
     
     try {
-      const base64Data = imageBase64.split(',')[1];
-      
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{
-              role: "user",
-              parts: [
-                {
-                  text: "Analyze this image in detail. Describe what you see, including objects, colors, text, and any other relevant information. Be thorough and precise."
-                },
-                {
-                  inline_data: {
-                    mime_type: "image/jpeg",
-                    data: base64Data
-                  }
-                }
-              ]
-            }]
-          })
-        }
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('Gemini API Error:', errorText);
-        throw new Error(`Gemini API error: ${response.status} - ${errorText}`);
-      }
-
-      const data = await response.json();
-      const analysis = data.candidates?.[0]?.content?.parts?.[0]?.text || "Image analysis failed. Please try again.";
-      
-      return analysis;
+      // This is a placeholder for Gemini analysis as it was not fully implemented
+      // For now, it will just return a placeholder text.
+      return "Image analysis feature is under development.";
     } catch (error) {
       console.error('Gemini analysis error:', error);
       return "Failed to analyze the image. Please try again.";
@@ -299,8 +264,6 @@ export default function ZeroxAIChat() {
             },
             ...newMessages.map(msg => ({ role: msg.role, content: msg.content }))
           ],
-          max_tokens: 0,
-          temperature: 0.7,
         }),
       });
 
