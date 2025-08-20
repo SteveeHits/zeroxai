@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from 'react';
-import { Send, Trash2, Bot, Copy, History, Settings, Volume2, X, Square, Paperclip, Image, FileText, Code } from 'lucide-react';
+import { Send, Plus, Mic, Bot, Copy, History, Settings, Volume2, X, Square, Paperclip, Image, FileText, Code } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,7 +26,7 @@ type ChatHistory = {
   createdAt: Date;
 };
 
-const ZEROXAI_API_KEY = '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';
+const ZEROXAI_API_KEY = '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';
 const GEMINI_API_KEY = 'AIzaSyBxcEi24n2IhMOpU_QtyM3H0Ov9qDsFTx8';
 const ZEROXAI_MODEL = 'cognitivecomputations/dolphin-mistral-24b-venice-edition:free';
 const GEMINI_MODEL = 'gemini-2.0-flash-exp';
@@ -488,19 +488,19 @@ export default function ZeroxAIChat() {
       const code = match[2];
       parts.push(
         <div key={`code-${match.index}`} className="my-3 relative">
-          <div className="flex items-center justify-between bg-red-900/20 border border-red-700 rounded-t-lg px-3 py-2">
-            <span className="text-red-300 text-xs font-mono">{language}</span>
+          <div className="flex items-center justify-between bg-secondary/30 border border-border rounded-t-lg px-3 py-2">
+            <span className="text-muted-foreground text-xs font-mono">{language}</span>
             <Button 
               size="sm" 
               variant="ghost" 
-              className="text-red-300 hover:text-white hover:bg-red-800 h-6 w-6 p-0"
+              className="text-muted-foreground hover:text-foreground hover:bg-accent h-6 w-6 p-0"
               onClick={() => copyToClipboard(code, `code-${match.index}`)}
             >
               <Copy className="w-3 h-3" />
             </Button>
           </div>
-          <pre className="bg-gray-900 border-x border-b border-red-700 rounded-b-lg p-3 overflow-x-auto">
-            <code className="text-red-200 font-mono text-xs">{code}</code>
+          <pre className="bg-secondary/20 border-x border-b border-border rounded-b-lg p-3 overflow-x-auto">
+            <code className="font-code text-xs text-foreground/80">{code}</code>
           </pre>
         </div>
       );
@@ -522,7 +522,7 @@ export default function ZeroxAIChat() {
           <img 
             src={message.image} 
             alt="Uploaded content" 
-            className="max-w-xs max-h-48 rounded-lg border border-red-700/30"
+            className="max-w-xs max-h-48 rounded-lg border border-border"
           />
         </div>
       );
@@ -532,14 +532,14 @@ export default function ZeroxAIChat() {
       const fileExtension = message.fileName.split('.').pop()?.toLowerCase();
       let icon = <FileText className="w-4 h-4" />;
       
-      if (fileExtension === 'js' || fileExtension === 'ts' || fileExtension === 'jsx' || fileExtension === 'tsx') {
+      if (['js', 'ts', 'jsx', 'tsx'].includes(fileExtension ?? '')) {
         icon = <Code className="w-4 h-4" />;
-      } else if (fileExtension === 'png' || fileExtension === 'jpg' || fileExtension === 'jpeg' || fileExtension === 'gif') {
+      } else if (['png', 'jpg', 'jpeg', 'gif'].includes(fileExtension ?? '')) {
         icon = <Image className="w-4 h-4" />;
       }
       
       return (
-        <div className="mt-2 flex items-center gap-2 text-sm bg-gray-800/50 rounded-lg px-3 py-2 border border-red-700/30">
+        <div className="mt-2 flex items-center gap-2 text-sm bg-secondary/50 rounded-lg px-3 py-2 border border-border">
           {icon}
           <span className="truncate max-w-[200px]">{message.fileName}</span>
         </div>
@@ -550,7 +550,208 @@ export default function ZeroxAIChat() {
   };
 
   return (
-    <div className="min-h-screen bg-black p-2 flex flex-col items-center justify-center">
+    <div className="flex h-screen w-full flex-col bg-background text-foreground">
+      <header className="p-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                onClick={() => setShowHistory(!showHistory)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <History className="w-5 h-5" />
+              </Button>
+          </div>
+          <h1 className="text-xl font-headline font-bold text-gradient">ZeroxAI</h1>
+          <div className="flex items-center gap-2">
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                onClick={() => setShowSettings(!showSettings)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <Settings className="w-5 h-5" />
+              </Button>
+          </div>
+      </header>
+      <main className="flex-1 flex flex-col p-4 overflow-hidden">
+        <div className="flex-1 overflow-y-auto pr-4 space-y-4">
+            {messages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full text-center">
+                <h2 className="text-5xl font-headline font-bold text-gradient">Hello, User</h2>
+                <p className="text-muted-foreground mt-2">How can I help you today?</p>
+            </div>
+            ) : (
+            <>
+                {messages.map((message) => (
+                <div
+                    key={message.id}
+                    className={`flex items-start gap-3 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                >
+                    {message.role === 'assistant' && (
+                    <Avatar className="w-8 h-8 flex-shrink-0 bg-gradient-to-tr from-primary to-purple-500">
+                        <AvatarFallback className="bg-transparent text-white">
+                        <Bot className="w-5 h-5" />
+                        </AvatarFallback>
+                    </Avatar>
+                    )}
+                    <div
+                    className={`max-w-[80%] rounded-2xl px-4 py-2.5 relative ${
+                        message.role === 'user'
+                        ? 'bg-primary text-primary-foreground rounded-br-none'
+                        : 'bg-secondary text-secondary-foreground rounded-bl-none'
+                    }`}
+                    >
+                    <div className="text-sm whitespace-pre-wrap">
+                        {formatMessage(message.content)}
+                    </div>
+                    {renderFilePreview(message)}
+                    <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <Button 
+                        size="sm" 
+                        variant="ghost" 
+                        className="text-muted-foreground hover:text-foreground h-6 w-6 p-0"
+                        onClick={() => copyToClipboard(message.content, message.id)}
+                        >
+                        {copyStatus[message.id] ? (
+                            <Check className="w-3 h-3 text-green-500" />
+                        ) : (
+                            <Copy className="w-3 h-3" />
+                        )}
+                        </Button>
+                    </div>
+                    </div>
+                </div>
+                ))}
+            </>
+            )}
+            {isAnalyzing && (
+            <div className="flex justify-start items-start gap-3">
+                <Avatar className="w-8 h-8 flex-shrink-0 bg-gradient-to-tr from-primary to-purple-500">
+                    <AvatarFallback className="bg-transparent text-white">
+                        <Bot className="w-5 h-5" />
+                    </AvatarFallback>
+                </Avatar>
+                <div className="flex items-center bg-secondary text-secondary-foreground rounded-2xl rounded-bl-none px-4 py-2.5">
+                    <div className="flex space-x-1 mr-2">
+                        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0s]"></div>
+                        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0.2s]"></div>
+                        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0.4s]"></div>
+                    </div>
+                    <span className="text-sm">AI is analyzing...</span>
+                </div>
+            </div>
+            )}
+            {isLoading && !isAnalyzing && (
+            <div className="flex justify-start items-start gap-3">
+                <Avatar className="w-8 h-8 flex-shrink-0 bg-gradient-to-tr from-primary to-purple-500">
+                    <AvatarFallback className="bg-transparent text-white">
+                    <Bot className="w-5 h-5" />
+                    </AvatarFallback>
+                </Avatar>
+                <div className="flex items-center bg-secondary text-secondary-foreground rounded-2xl rounded-bl-none px-4 py-2.5">
+                    <div className="flex space-x-1 mr-2">
+                        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0s]"></div>
+                        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0.2s]"></div>
+                        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0.4s]"></div>
+                    </div>
+                    <Button 
+                        size="sm" 
+                        variant="ghost" 
+                        className="text-muted-foreground hover:text-foreground h-6 w-6 p-0"
+                        onClick={stopResponse}
+                    >
+                        <Square className="w-3 h-3" />
+                    </Button>
+                </div>
+            </div>
+            )}
+            {error && (
+            <div className="flex justify-center">
+                <div className="text-destructive text-sm py-2">{error}</div>
+            </div>
+            )}
+            <div ref={messagesEndRef} />
+        </div>
+        <div className="mt-4">
+            {selectedFile && (
+            <div className="mb-2 flex items-center justify-between bg-secondary/50 rounded-lg px-3 py-2 border border-border">
+                <div className="flex items-center gap-2 overflow-hidden">
+                {previewImage ? (
+                    <img 
+                    src={previewImage} 
+                    alt="Preview" 
+                    className="w-10 h-10 object-cover rounded"
+                    />
+                ) : (
+                    <div className="w-10 h-10 flex items-center justify-center bg-secondary rounded">
+                    <FileText className="w-5 h-5 text-primary" />
+                    </div>
+                )}
+                <div className="text-sm overflow-hidden">
+                    <div className="text-foreground truncate">{selectedFile.name}</div>
+                    <div className="text-muted-foreground text-xs">{(selectedFile.size / 1024).toFixed(2)} KB</div>
+                </div>
+                </div>
+                <Button 
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="text-muted-foreground hover:text-foreground h-8 w-8"
+                onClick={removeSelectedFile}
+                >
+                <X className="w-4 h-4" />
+                </Button>
+            </div>
+            )}
+             <form onSubmit={handleSubmit} className="relative">
+                <Textarea
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    placeholder="Ask ZeroxAI..."
+                    className="w-full resize-none bg-secondary border-none rounded-2xl py-3 pl-12 pr-28 focus:ring-1 focus:ring-primary"
+                    rows={1}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            handleSubmit(e);
+                        }
+                    }}
+                />
+                <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center">
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="text-muted-foreground hover:text-primary h-8 w-8"
+                        onClick={triggerFileInput}
+                        >
+                        <Plus className="h-5 w-5" />
+                    </Button>
+                </div>
+                <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center">
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="text-muted-foreground hover:text-primary h-8 w-8"
+                        onClick={toggleVoiceMode}
+                        >
+                        <Mic className="h-5 w-5" />
+                    </Button>
+                    <Button 
+                        type="submit" 
+                        size="icon" 
+                        className="h-8 w-8 rounded-lg bg-primary hover:bg-primary/90"
+                        disabled={(input.trim() === '' && !selectedFile) || isLoading}
+                    >
+                        <Send className="h-4 w-4" />
+                    </Button>
+                </div>
+             </form>
+        </div>
+      </main>
+
       <input
         type="file"
         ref={fileInputRef}
@@ -558,369 +759,7 @@ export default function ZeroxAIChat() {
         className="hidden"
         accept="image/*,text/*,.js,.ts,.jsx,.tsx,.py,.html,.css,.json,.md"
       />
-      
-      <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50">
-        <Card className="flex items-center bg-black border-2 border-red-700">
-          <div className="flex items-center gap-2 px-3 py-2">
-            <div className="relative">
-              <Avatar className="w-8 h-8 bg-gradient-to-r from-red-600 to-red-800">
-                <AvatarFallback className="bg-transparent text-white">
-                  <Bot className="w-4 h-4" />
-                </AvatarFallback>
-              </Avatar>
-              <div className="absolute bottom-0 right-0 w-2 h-2 bg-red-500 rounded-full border border-black"></div>
-            </div>
-            <span className="text-white font-semibold text-sm">ZeroxAI</span>
-          </div>
-          
-          <div className="flex gap-1 px-2 border-l border-red-900/30">
-            <Button 
-              variant="ghost" 
-              size="sm" 
-              onClick={() => setShowHistory(!showHistory)}
-              className="text-red-400 hover:text-white hover:bg-red-900/30 h-8 w-8 p-0"
-            >
-              <History className="w-4 h-4" />
-            </Button>
-            <Button 
-              variant="ghost" 
-              size="sm" 
-              onClick={() => setShowSettings(!showSettings)}
-              className="text-red-400 hover:text-white hover:bg-red-900/30 h-8 w-8 p-0"
-            >
-              <Settings className="w-4 h-4" />
-            </Button>
-            <Button 
-              variant="ghost" 
-              size="sm" 
-              onClick={toggleVoiceMode}
-              className={`h-8 w-8 p-0 ${isVoiceMode ? 'text-red-500 bg-red-900/30' : 'text-red-400 hover:text-white hover:bg-red-900/30'}`}
-            >
-              <Volume2 className="w-4 h-4" />
-            </Button>
-          </div>
-        </Card>
-      </div>
-      
-      <Card className="w-full max-w-4xl bg-black border-2 border-red-800 mt-20">
-        <CardContent className="p-0">
-          <div className="h-[calc(100vh-140px)] max-h-[700px] flex flex-col">
-            <div className="flex-1 overflow-y-auto p-3 space-y-3 bg-black">
-              {messages.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full">
-                  <div className="relative w-full max-w-md">
-                    <div className="absolute inset-0 bg-gradient-to-r from-red-900/20 to-purple-900/20 rounded-2xl blur-xl"></div>
-                    
-                    <div className="relative bg-black border-2 border-red-800 rounded-2xl p-8 text-center">
-                      <h1 className="text-2xl font-bold text-white mb-2">ZeroxAI Chat</h1>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  {messages.map((message) => (
-                    <div
-                      key={message.id}
-                      className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                    >
-                      {message.role === 'assistant' && (
-                        <Avatar className="w-6 h-6 mr-2 mt-1 flex-shrink-0 bg-gradient-to-r from-red-600 to-red-800">
-                          <AvatarFallback className="bg-transparent text-white text-xs p-1">
-                            <Bot className="w-3 h-3" />
-                          </AvatarFallback>
-                        </Avatar>
-                      )}
-                      <div
-                        className={`max-w-[90%] rounded-2xl px-3 py-2 relative ${
-                          message.role === 'user'
-                            ? 'bg-red-700 text-white rounded-tr-none'
-                            : 'bg-gray-900 text-gray-100 border border-red-900/30 rounded-tl-none'
-                        }`}
-                      >
-                        <div className="text-sm whitespace-pre-wrap">
-                          {formatMessage(message.content)}
-                        </div>
-                        {renderFilePreview(message)}
-                        <div className="absolute top-1 right-1">
-                          <Button 
-                            size="sm" 
-                            variant="ghost" 
-                            className="text-gray-400 hover:text-white hover:bg-red-900/30 h-6 w-6 p-0"
-                            onClick={() => copyToClipboard(message.content, message.id)}
-                          >
-                            {copyStatus[message.id] ? (
-                              <span className="text-xs">Copied!</span>
-                            ) : (
-                              <Copy className="w-3 h-3" />
-                            )}
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </>
-              )}
-              {isAnalyzing && (
-                <div className="flex justify-start">
-                  <Avatar className="w-6 h-6 mr-2 mt-1 bg-gradient-to-r from-red-600 to-red-800">
-                    <AvatarFallback className="bg-transparent text-white text-xs p-1">
-                      <Bot className="w-3 h-3" />
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex items-center bg-gray-900 text-gray-100 rounded-2xl rounded-tl-none px-3 py-2 border border-red-900/30">
-                    <div className="flex space-x-1 mr-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-red-500"></div>
-                      <div className="w-1.5 h-1.5 rounded-full bg-red-500"></div>
-                      <div className="w-1.5 h-1.5 rounded-full bg-red-500"></div>
-                    </div>
-                    <span>AI is analyzing your image...</span>
-                  </div>
-                </div>
-              )}
-              {isLoading && !isAnalyzing && (
-                <div className="flex justify-start">
-                  <Avatar className="w-6 h-6 mr-2 mt-1 bg-gradient-to-r from-red-600 to-red-800">
-                    <AvatarFallback className="bg-transparent text-white text-xs p-1">
-                      <Bot className="w-3 h-3" />
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex items-center bg-gray-900 text-gray-100 rounded-2xl rounded-tl-none px-3 py-2 border border-red-900/30">
-                    <div className="flex space-x-1 mr-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-red-500"></div>
-                      <div className="w-1.5 h-1.5 rounded-full bg-red-500"></div>
-                      <div className="w-1.5 h-1.5 rounded-full bg-red-500"></div>
-                    </div>
-                    <Button 
-                      size="sm" 
-                      variant="ghost" 
-                      className="text-gray-400 hover:text-white hover:bg-red-900/30 h-6 w-6 p-0"
-                      onClick={stopResponse}
-                    >
-                      <Square className="w-3 h-3" />
-                    </Button>
-                  </div>
-                </div>
-              )}
-              {error && (
-                <div className="flex justify-center">
-                  <div className="text-red-400 text-sm py-2">{error}</div>
-                </div>
-              )}
-              <div ref={messagesEndRef} />
-            </div>
 
-            <form onSubmit={handleSubmit} className="p-3 border-t border-red-900/30 bg-black">
-              {selectedFile && (
-                <div className="mb-2 flex items-center justify-between bg-gray-900/50 rounded-lg px-3 py-2 border border-red-700/30">
-                  <div className="flex items-center gap-2">
-                    {previewImage ? (
-                      <img 
-                        src={previewImage} 
-                        alt="Preview" 
-                        className="w-10 h-10 object-cover rounded"
-                      />
-                    ) : (
-                      <div className="w-10 h-10 flex items-center justify-center bg-red-900/20 rounded">
-                        <FileText className="w-5 h-5 text-red-400" />
-                      </div>
-                    )}
-                    <div className="text-sm">
-                      <div className="text-white truncate max-w-[150px]">{selectedFile.name}</div>
-                      <div className="text-gray-400 text-xs">{(selectedFile.size / 1024).toFixed(2)} KB</div>
-                    </div>
-                  </div>
-                  <Button 
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-gray-400 hover:text-white hover:bg-red-900/30"
-                    onClick={removeSelectedFile}
-                  >
-                    <X className="w-4 h-4" />
-                  </Button>
-                </div>
-              )}
-              
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="self-end h-10 w-10 rounded-full text-red-400 hover:text-white hover:bg-red-900/30"
-                  onClick={triggerFileInput}
-                >
-                  <Paperclip className="h-5 w-5" />
-                </Button>
-                <Textarea
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  placeholder="Message ZeroxAI..."
-                  className="flex-1 resize-none bg-gray-900 border-red-900/30 text-white placeholder-gray-500 focus:border-red-500 text-sm"
-                  rows={2}
-                />
-                <Button 
-                  type="submit" 
-                  size="icon" 
-                  className="self-end h-10 w-10 rounded-full bg-gradient-to-r from-red-600 to-red-800 hover:from-red-700 hover:to-red-900"
-                  disabled={(input.trim() === '' && !selectedFile) || isLoading}
-                >
-                  <Send className="h-4 w-4" />
-                </Button>
-              </div>
-            </form>
-          </div>
-        </CardContent>
-      </Card>
-
-      {showHistory && (
-        <div className="fixed right-0 top-0 h-full w-full max-w-xs bg-black border-2 border-red-800 z-40 p-3 overflow-y-auto">
-          <div className="flex justify-between items-center mb-3">
-            <h2 className="text-white font-semibold">History</h2>
-            <Button 
-              variant="ghost" 
-              size="sm" 
-              onClick={() => setShowHistory(false)}
-              className="text-gray-400 hover:text-white hover:bg-red-900/30 h-7 w-7 p-0"
-            >
-              <X className="w-4 h-4" />
-            </Button>
-          </div>
-          
-          <div className="space-y-2">
-            <Button 
-              onClick={createNewChat}
-              className="w-full justify-start bg-red-900/30 hover:bg-red-900/50 text-white text-sm h-9 px-2 border border-red-800"
-            >
-              <span className="mr-2">+</span> New Chat
-            </Button>
-            
-            <Button 
-              onClick={deleteAllChats}
-              variant="outline"
-              className="w-full justify-start border-red-800 text-red-400 hover:bg-red-900/30 text-sm h-9 px-2"
-            >
-              <Trash2 className="w-3 h-3 mr-2" />
-              Delete All
-            </Button>
-            
-            <div className="mt-2 space-y-1">
-              {chatHistories.map(chat => (
-                <div 
-                  key={chat.id}
-                  className={`p-2 rounded cursor-pointer text-sm text-white border ${
-                    currentChatId === chat.id 
-                      ? 'bg-red-900/30 border-red-700' 
-                      : 'bg-gray-900/50 border-red-900/30 hover:bg-gray-800/50'
-                  }`}
-                  onClick={() => loadChat(chat)}
-                >
-                  {editingChatId === chat.id ? (
-                    <div className="flex gap-1">
-                      <Input
-                        value={editTitle}
-                        onChange={(e) => setEditTitle(e.target.value)}
-                        className="flex-1 bg-gray-800 border-red-900/30 text-white text-xs h-7 px-2"
-                        autoFocus
-                      />
-                      <Button 
-                        size="sm" 
-                        onClick={saveEdit}
-                        className="bg-red-700 hover:bg-red-800 h-7 px-2 text-xs"
-                      >
-                        Save
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="flex justify-between items-start">
-                      <div className="truncate max-w-[140px]">{chat.title}</div>
-                      <div className="flex gap-0.5">
-                        <Button 
-                          size="sm" 
-                          variant="ghost" 
-                          className="text-gray-400 hover:text-white hover:bg-red-900/30 h-6 w-6 p-0"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            startEditing(chat);
-                          }}
-                        >
-                          <Settings className="w-2.5 h-2.5" />
-                        </Button>
-                        <Button 
-                          size="sm" 
-                          variant="ghost" 
-                          className="text-gray-400 hover:text-white hover:bg-red-900/30 h-6 w-6 p-0"
-                          onClick={(e) => deleteChat(chat.id, e)}
-                        >
-                          <Trash2 className="w-2.5 h-2.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-            
-            {chatHistories.length === 0 && (
-              <div className="text-center py-4 text-gray-400 text-sm">
-                No chat history
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {showSettings && (
-        <div className="fixed top-24 left-4 w-72 bg-black border-2 border-red-800 rounded-lg z-50">
-          <div className="p-4">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-white font-bold text-lg">AI Features</h3>
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                onClick={() => setShowSettings(false)}
-                className="text-gray-400 hover:text-white hover:bg-red-900/30 h-7 w-7 p-0"
-              >
-                <X className="w-5 h-5" />
-              </Button>
-            </div>
-            
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 bg-gray-900/50 rounded-lg border border-red-900/30">
-                <div>
-                  <div className="text-white font-medium">Voice Mode</div>
-                  <div className="text-gray-400 text-sm">Enable text-to-speech responses</div>
-                </div>
-                <Button 
-                  size="sm" 
-                  variant={isVoiceMode ? "default" : "outline"}
-                  className={`h-8 w-16 ${isVoiceMode ? 'bg-red-700 hover:bg-red-800' : 'border-red-800 text-red-400 hover:bg-red-900/30'}`}
-                  onClick={toggleVoiceMode}
-                >
-                  {isVoiceMode ? 'ON' : 'OFF'}
-                </Button>
-              </div>
-              
-              {isVoiceMode && (
-                <div className="flex items-center justify-between p-3 bg-gray-900/50 rounded-lg border border-red-900/30">
-                  <div>
-                    <div className="text-white font-medium">Voice Type</div>
-                    <div className="text-gray-400 text-sm">Select voice gender</div>
-                  </div>
-                  <Select value={voiceType} onValueChange={(value) => setVoiceType(value as 'male' | 'female')}>
-                    <SelectTrigger className="w-32 border-red-800 text-white">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="bg-black border-red-800">
-                      <SelectItem value="female" className="text-white hover:bg-red-900/30">Female</SelectItem>
-                      <SelectItem value="male" className="text-white hover:bg-red-900/30">Male</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
