@@ -27,7 +27,7 @@ type ChatHistory = {
 
 // Correct API key
 const ZEROXAI_API_KEY = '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';
-const ZEROXAI_MODEL = 'openrouter/auto';
+const ZEROXAI_MODEL = 'cognitivecomputations/dolphin-mistral-24b-venice-edition:free';
 
 export default function ZeroxAIChat() {
   const [input, setInput] = useState('');
@@ -264,6 +264,7 @@ export default function ZeroxAIChat() {
             },
             ...newMessages.map(msg => ({ role: msg.role, content: msg.content }))
           ],
+          max_tokens: 0,
         }),
       });
 
@@ -877,3 +878,5 @@ export default function ZeroxAIChat() {
     </div>
   );
 }
+
+    
