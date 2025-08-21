@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, useRef, useEffect } from 'react';
-import { Send, Plus, Mic, Bot, Copy, History, Settings, Volume2, X, Square, Paperclip, Image, FileText, Code, Check, Trash2 } from 'lucide-react';
+import { Send, Plus, Mic, Bot, Copy, History, Settings, Volume2, X, Square, Paperclip, Image, FileText, Code, Check, Trash2, Play } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import OpenAI from 'openai';
 import axios from 'axios';
 
@@ -65,6 +66,8 @@ export default function ZeroxAIChat() {
   const [copyStatus, setCopyStatus] = useState<{[key: string]: boolean}>({});
   const [isRecording, setIsRecording] = useState(false);
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const [showCodeExecutor, setShowCodeExecutor] = useState(false);
+  const [codeToExecute, setCodeToExecute] = useState('');
 
   useEffect(() => {
     const getBatteryInfo = async () => {
@@ -546,6 +549,35 @@ export default function ZeroxAIChat() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  const executeCode = (code: string) => {
+    const htmlRegex = /```(html)?\n([\s\S]*?)```/g;
+    const cssRegex = /```(css)?\n([\s\S]*?)```/g;
+    const jsRegex = /```(javascript|js)?\n([\s\S]*?)```/g;
+
+    const htmlMatch = [...code.matchAll(htmlRegex)];
+    const cssMatch = [...code.matchAll(cssRegex)];
+    const jsMatch = [...code.matchAll(jsRegex)];
+    
+    const htmlContent = htmlMatch.map(m => m[2]).join('\n') || '';
+    const cssContent = cssMatch.map(m => m[2]).join('\n') || '';
+    const jsContent = jsMatch.map(m => m[2]).join('\n') || '';
+
+    const fullHtml = `
+      <html>
+        <head>
+          <style>${cssContent}</style>
+        </head>
+        <body>
+          ${htmlContent}
+          <script>${jsContent}</script>
+        </body>
+      </html>
+    `;
+    
+    setCodeToExecute(fullHtml);
+    setShowCodeExecutor(true);
+  }
+
   const formatMessage = (content: string) => {
     if (!content) return null;
     const codeBlockRegex = /```(\w+)?\n([\s\S]*?)```/g;
@@ -566,14 +598,24 @@ export default function ZeroxAIChat() {
           <div className="relative group/code bg-secondary rounded-lg">
             <div className="flex items-center justify-between bg-secondary/30 rounded-t-lg px-3 py-2">
               <span className="text-muted-foreground text-xs font-mono">{language}</span>
-              <Button 
-                size="sm" 
-                variant="ghost" 
-                className="text-muted-foreground hover:text-foreground hover:bg-accent h-6 w-6 p-0"
-                onClick={() => copyToClipboard(code, codeBlockId)}
-              >
-                {copyStatus[codeBlockId] ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
-              </Button>
+              <div className="flex items-center gap-1">
+                <Button 
+                    size="sm" 
+                    variant="ghost" 
+                    className="text-muted-foreground hover:text-foreground hover:bg-accent h-6 w-6 p-0"
+                    onClick={() => executeCode(match[0])}
+                  >
+                  <Play className="w-3 h-3" />
+                </Button>
+                <Button 
+                  size="sm" 
+                  variant="ghost" 
+                  className="text-muted-foreground hover:text-foreground hover:bg-accent h-6 w-6 p-0"
+                  onClick={() => copyToClipboard(code, codeBlockId)}
+                >
+                  {copyStatus[codeBlockId] ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
+                </Button>
+              </div>
             </div>
             <pre className="p-3 overflow-x-auto bg-secondary">
               <code className="font-code text-xs text-foreground/80">{code}</code>
@@ -775,6 +817,22 @@ export default function ZeroxAIChat() {
         </div>
       )}
 
+      {showCodeExecutor && (
+        <Dialog open={showCodeExecutor} onOpenChange={setShowCodeExecutor}>
+          <DialogContent className="max-w-4xl h-4/5 flex flex-col">
+            <DialogHeader>
+              <DialogTitle>Code Execution</DialogTitle>
+            </DialogHeader>
+            <iframe
+              srcDoc={codeToExecute}
+              className="w-full h-full border border-border rounded-lg"
+              sandbox="allow-scripts allow-modals"
+              title="Code Execution"
+            />
+          </DialogContent>
+        </Dialog>
+      )}
+
       <div className="flex h-screen w-full flex-col">
         <header className="p-4 flex items-center justify-between border-b border-border">
             <div className="flex items-center gap-2">
@@ -841,7 +899,7 @@ export default function ZeroxAIChat() {
                             )}
                             </Button>
                           </div>
-                          <div className="text-sm whitespace-pre-wrap pr-6">
+                          <div className="text-sm whitespace-pre-wrap pr-6 break-words">
                               {formatMessage(message.content)}
                           </div>
                           {renderFilePreview(message)}
@@ -992,6 +1050,3 @@ export default function ZeroxAIChat() {
     </div>
   );
 }
-
-    
-
