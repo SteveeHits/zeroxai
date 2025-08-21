@@ -916,9 +916,9 @@ export default function ZeroxAIChat() {
                       </Button>
                     </form>
                   ) : (
-                    <div className="flex justify-between items-center group">
+                    <div className="flex justify-between items-center">
                       <div className="truncate pr-2">{chat.title}</div>
-                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex gap-1 transition-opacity">
                         <Button 
                           size="icon" 
                           variant="ghost" 
