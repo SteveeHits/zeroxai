@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from 'react';
-import { Send, Plus, Mic, Bot, Copy, History, Settings, Volume2, X, Square, Paperclip, Image, FileText, Code, Check, Trash2, Play } from 'lucide-react';
+import { Send, Plus, Mic, Bot, Copy, History, Settings, Volume2, X, Square, Paperclip, Image, FileText, Code, Check, Trash2, Play, Wand, ChevronDown } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -59,6 +59,8 @@ export default function ZeroxAIChat() {
   const [editingChatId, setEditingChatId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const mainContentRef = useRef<HTMLDivElement>(null);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const speechSynthesisRef = useRef<SpeechSynthesisUtterance | null>(null);
   const [batteryInfo, setBatteryInfo] = useState<{ level: number; charging: boolean } | null>(null);
   const [currentTime, setCurrentTime] = useState<string>('');
@@ -66,7 +68,7 @@ export default function ZeroxAIChat() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [copyStatus, setCopyStatus] = useState<{[key: string]: boolean}>({});
   const [isRecording, setIsRecording] = useState(false);
   const [isFullScreen, setIsFullScreen] = useState(false);
@@ -121,9 +123,21 @@ export default function ZeroxAIChat() {
 
     document.addEventListener('fullscreenchange', handleFullScreenChange);
     
+    const mainEl = mainContentRef.current;
+    const handleScroll = () => {
+        if (mainEl) {
+            const { scrollTop, scrollHeight, clientHeight } = mainEl;
+            // Show button if user has scrolled up 300px from the bottom
+            setShowScrollToBottom(scrollHeight - scrollTop - clientHeight > 300);
+        }
+    };
+
+    mainEl?.addEventListener('scroll', handleScroll);
+
     return () => {
       clearInterval(interval)
       document.removeEventListener('fullscreenchange', handleFullScreenChange);
+      mainEl?.removeEventListener('scroll', handleScroll);
     };
   }, []);
 
@@ -488,6 +502,50 @@ export default function ZeroxAIChat() {
       }
     };
 
+    const handleContinue = async (messageId: string) => {
+        const messageIndex = messages.findIndex(msg => msg.id === messageId);
+        if (messageIndex === -1) return;
+    
+        const historyUpToMessage = messages.slice(0, messageIndex + 1);
+        const continueMessage: Message = {
+          id: Date.now().toString(),
+          content: 'Continue generating the response.',
+          role: 'user',
+          timestamp: new Date(),
+        };
+    
+        const newMessages = [...historyUpToMessage, continueMessage];
+    
+        setMessages(newMessages);
+        setIsLoading(true);
+        setError(null);
+    
+        try {
+          const aiContent = await getZeroxAIResponse(newMessages);
+    
+          setMessages(prev => [...prev, {
+            id: (Date.now() + 1).toString(),
+            content: aiContent,
+            role: 'assistant',
+            timestamp: new Date(),
+          }]);
+        } catch (err: any) {
+            const errorMessage = err.message || 'Failed to get response';
+            if (errorMessage !== 'Response Stopped.') {
+              setError(`Error: ${errorMessage}`);
+            }
+            setMessages(prev => [...prev, {
+                id: (Date.now() + 3).toString(),
+                content: errorMessage,
+                role: 'assistant',
+                timestamp: new Date(),
+            }]);
+        } finally {
+          setIsLoading(false);
+          abortControllerRef.current = null;
+        }
+      };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if ((input.trim() === '' && !selectedFile) || isLoading) return;
@@ -658,9 +716,20 @@ export default function ZeroxAIChat() {
         }
     }
   };
+  
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Only auto-scroll if user is near the bottom
+    const mainEl = mainContentRef.current;
+    if (mainEl) {
+        const isScrolledToBottom = mainEl.scrollHeight - mainEl.scrollTop - mainEl.clientHeight < 300;
+        if (isScrolledToBottom) {
+            scrollToBottom();
+        }
+    }
   }, [messages]);
 
   const executeCode = (code: string) => {
@@ -701,6 +770,7 @@ export default function ZeroxAIChat() {
     const executableLangs = ['html', 'css', 'js', 'javascript'];
 
     while ((match = codeBlockRegex.exec(content)) !== null) {
+      const fullMatch = match[0];
       if (match.index > lastIndex) {
         parts.push(<span key={`text-${lastIndex}`}>{content.substring(lastIndex, match.index)}</span>);
       }
@@ -709,7 +779,6 @@ export default function ZeroxAIChat() {
       const code = match[2];
       const codeBlockId = `code-${match.index}`;
       const isExecutable = executableLangs.includes(language);
-      const fullMatch = match[0];
 
       parts.push(
         <div key={codeBlockId} className="my-3 animated-border">
@@ -992,7 +1061,7 @@ export default function ZeroxAIChat() {
                 </Button>
             </div>
         </header>
-        <main className="flex-1 flex flex-col p-4 overflow-hidden">
+        <main ref={mainContentRef} className="flex-1 flex flex-col p-4 overflow-hidden relative">
           <div className="flex-1 overflow-y-auto pr-4 space-y-4">
               {messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center">
@@ -1020,7 +1089,18 @@ export default function ZeroxAIChat() {
                           : `bg-secondary text-secondary-foreground rounded-bl-none ${message.content === 'Response Stopped.' ? 'border border-destructive/50' : ''}`
                       }`}
                       >
-                          <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div className="absolute top-1 right-1 flex opacity-0 group-hover:opacity-100 transition-opacity">
+                            {message.role === 'assistant' && (
+                                <Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-muted-foreground hover:text-foreground h-6 w-6 p-0"
+                                onClick={() => handleContinue(message.id)}
+                                title="Continue generation"
+                                >
+                                <Wand className="w-3 h-3" />
+                                </Button>
+                            )}
                             <Button 
                             size="sm" 
                             variant="ghost" 
@@ -1091,6 +1171,16 @@ export default function ZeroxAIChat() {
               )}
               <div ref={messagesEndRef} />
           </div>
+          {showScrollToBottom && (
+            <Button
+                variant="outline"
+                size="icon"
+                className="absolute bottom-24 right-6 h-10 w-10 rounded-full bg-secondary/50 backdrop-blur-sm"
+                onClick={scrollToBottom}
+            >
+                <ChevronDown className="h-5 w-5" />
+            </Button>
+          )}
           <div className="mt-4 px-4 pb-4">
               {selectedFile && (
               <div className="mb-2 flex items-center justify-between bg-secondary/50 rounded-lg px-3 py-2 border border-border">
@@ -1185,3 +1275,5 @@ export default function ZeroxAIChat() {
     </div>
   );
 }
+
+    
