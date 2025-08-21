@@ -102,22 +102,6 @@ export default function ZeroxAIChat() {
   const [currentApiKeyIndex, setCurrentApiKeyIndex] = useState(0);
   const [theme, setTheme] = useState<Theme>(defaultTheme);
 
-  useEffect(() => {
-    const savedTheme = localStorage.getItem('zeroxai_theme');
-    if (savedTheme) {
-      try {
-        const parsedTheme = JSON.parse(savedTheme);
-        setTheme(parsedTheme);
-        applyTheme(parsedTheme);
-      } catch (e) {
-        console.error('Failed to parse saved theme', e);
-        applyTheme(defaultTheme);
-      }
-    } else {
-       applyTheme(defaultTheme);
-    }
-  }, []);
-  
   const applyTheme = (themeToApply: Theme) => {
     const root = document.documentElement;
     root.style.setProperty('--background', `${themeToApply.background.h} ${themeToApply.background.s}% ${themeToApply.background.l}%`);
@@ -146,6 +130,22 @@ export default function ZeroxAIChat() {
     }
   };
 
+  useEffect(() => {
+    const savedTheme = localStorage.getItem('zeroxai_theme');
+    if (savedTheme) {
+      try {
+        const parsedTheme = JSON.parse(savedTheme);
+        setTheme(parsedTheme);
+        applyTheme(parsedTheme);
+      } catch (e) {
+        console.error('Failed to parse saved theme', e);
+        applyTheme(defaultTheme);
+      }
+    } else {
+       applyTheme(defaultTheme);
+    }
+  }, []);
+
   const handleThemeChange = (colorName: keyof Theme, property: keyof ThemeColor, value: number) => {
     const newTheme = {
       ...theme,
@@ -154,8 +154,12 @@ export default function ZeroxAIChat() {
         [property]: value
       }
     };
-    setTheme(newTheme);
-    applyTheme(newTheme);
+    applyTheme(newTheme); // Apply theme live without causing re-render
+    return newTheme;
+  };
+  
+  const handleThemeCommit = (newTheme: Theme) => {
+      setTheme(newTheme);
   };
   
   const saveTheme = () => {
@@ -964,20 +968,35 @@ export default function ZeroxAIChat() {
     return null;
   };
 
-  const ColorSlider = ({ label, value, max, onChange }: { label: string, value: number, max: number, onChange: (value: number) => void }) => (
-    <div className="space-y-2">
-      <div className="flex justify-between items-center text-sm">
-        <Label>{label}</Label>
-        <span className="text-muted-foreground">{value}</span>
-      </div>
-      <Slider
-        value={[value]}
-        max={max}
-        step={1}
-        onValueChange={(values) => onChange(values[0])}
-      />
-    </div>
-  );
+  const ColorSlider = ({ label, colorName, property, value, max }: { label: string, colorName: keyof Theme, property: keyof ThemeColor, value: number, max: number }) => {
+    const [sliderValue, setSliderValue] = useState(value);
+    
+    useEffect(() => {
+        setSliderValue(value);
+    }, [value]);
+
+    return (
+        <div className="space-y-2">
+            <div className="flex justify-between items-center text-sm">
+                <Label>{label}</Label>
+                <span className="text-muted-foreground">{sliderValue}</span>
+            </div>
+            <Slider
+                value={[sliderValue]}
+                max={max}
+                step={1}
+                onValueChange={(values) => {
+                    setSliderValue(values[0]);
+                    handleThemeChange(colorName, property, values[0]);
+                }}
+                onValueCommit={(values) => {
+                    const newTheme = handleThemeChange(colorName, property, values[0]);
+                    handleThemeCommit(newTheme);
+                }}
+            />
+        </div>
+    );
+};
 
   return (
     <div className="flex h-screen w-full bg-background text-foreground">
@@ -1146,27 +1165,27 @@ export default function ZeroxAIChat() {
                               Background Color
                               <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: `hsl(${theme.background.h}, ${theme.background.s}%, ${theme.background.l}%)`}}></div>
                           </div>
-                          <ColorSlider label="Hue" value={theme.background.h} max={360} onChange={(v) => handleThemeChange('background', 'h', v)} />
-                          <ColorSlider label="Saturation" value={theme.background.s} max={100} onChange={(v) => handleThemeChange('background', 's', v)} />
-                          <ColorSlider label="Lightness" value={theme.background.l} max={100} onChange={(v) => handleThemeChange('background', 'l', v)} />
+                           <ColorSlider label="Hue" colorName="background" property="h" value={theme.background.h} max={360} />
+                           <ColorSlider label="Saturation" colorName="background" property="s" value={theme.background.s} max={100} />
+                           <ColorSlider label="Lightness" colorName="background" property="l" value={theme.background.l} max={100} />
                         </div>
                          <div className="space-y-3">
                           <div className="font-medium text-sm flex items-center gap-2">
                               Primary Color
                               <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: `hsl(${theme.primary.h}, ${theme.primary.s}%, ${theme.primary.l}%)`}}></div>
                           </div>
-                          <ColorSlider label="Hue" value={theme.primary.h} max={360} onChange={(v) => handleThemeChange('primary', 'h', v)} />
-                          <ColorSlider label="Saturation" value={theme.primary.s} max={100} onChange={(v) => handleThemeChange('primary', 's', v)} />
-                          <ColorSlider label="Lightness" value={theme.primary.l} max={100} onChange={(v) => handleThemeChange('primary', 'l', v)} />
+                           <ColorSlider label="Hue" colorName="primary" property="h" value={theme.primary.h} max={360} />
+                           <ColorSlider label="Saturation" colorName="primary" property="s" value={theme.primary.s} max={100} />
+                           <ColorSlider label="Lightness" colorName="primary" property="l" value={theme.primary.l} max={100} />
                         </div>
                          <div className="space-y-3">
                           <div className="font-medium text-sm flex items-center gap-2">
                               Accent Color
                               <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: `hsl(${theme.accent.h}, ${theme.accent.s}%, ${theme.accent.l}%)`}}></div>
                           </div>
-                          <ColorSlider label="Hue" value={theme.accent.h} max={360} onChange={(v) => handleThemeChange('accent', 'h', v)} />
-                          <ColorSlider label="Saturation" value={theme.accent.s} max={100} onChange={(v) => handleThemeChange('accent', 's', v)} />
-                          <ColorSlider label="Lightness" value={theme.accent.l} max={100} onChange={(v) => handleThemeChange('accent', 'l', v)} />
+                          <ColorSlider label="Hue" colorName="accent" property="h" value={theme.accent.h} max={360} />
+                          <ColorSlider label="Saturation" colorName="accent" property="s" value={theme.accent.s} max={100} />
+                          <ColorSlider label="Lightness" colorName="accent" property="l" value={theme.accent.l} max={100} />
                         </div>
                         <div className="flex gap-2 pt-4">
                             <Button onClick={recommendTheme} variant="outline" size="sm"><RefreshCcw className="mr-2"/> Recommend</Button>
@@ -1440,3 +1459,5 @@ export default function ZeroxAIChat() {
     </div>
   );
 }
+
+    
