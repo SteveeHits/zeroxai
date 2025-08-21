@@ -1064,8 +1064,8 @@ export default function ZeroxAIChat() {
 
       {showSettings && (
         <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setShowSettings(false)}>
-            <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md bg-secondary border border-border rounded-lg z-50 p-6 shadow-lg" onClick={(e) => e.stopPropagation()}>
-              <div className="flex justify-between items-center mb-4">
+            <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md bg-secondary border border-border rounded-lg z-50 flex flex-col shadow-lg" onClick={(e) => e.stopPropagation()}>
+              <div className="flex justify-between items-center mb-4 p-6 pb-0">
                 <h3 className="text-xl font-semibold">Settings</h3>
                 <Button 
                   variant="ghost" 
@@ -1076,7 +1076,7 @@ export default function ZeroxAIChat() {
                   <X className="w-4 h-4" />
                 </Button>
               </div>
-              <div className="space-y-4">
+              <div className="flex-1 overflow-y-auto p-6 space-y-4">
                 <div className="flex items-center justify-between p-3 bg-background/50 rounded-lg border border-border">
                   <div>
                     <div className="font-medium">Voice Mode</div>
