@@ -76,6 +76,7 @@ export default function ZeroxAIChat() {
   const [continuousResponse, setContinuousResponse] = useState(false);
   const continuousResponseChunksRef = useRef<string[]>([]);
   const isContinuousResponseFlowActive = useRef(false);
+  const continuousResponseMessageId = useRef<string | null>(null);
   const [currentApiKeyIndex, setCurrentApiKeyIndex] = useState(0);
 
   useEffect(() => {
@@ -236,12 +237,13 @@ export default function ZeroxAIChat() {
     ) {
       const nextChunk = continuousResponseChunksRef.current.shift();
       if (nextChunk) {
-        handleContinuousResponse(nextChunk);
+        handleContinuousResponse(nextChunk, messages);
       } else {
         isContinuousResponseFlowActive.current = false;
+        continuousResponseMessageId.current = null;
       }
     }
-  }, [isLoading]);
+  }, [isLoading, messages]);
 
   const speakText = (text: string) => {
     if (speechSynthesis.speaking) {
@@ -376,7 +378,7 @@ export default function ZeroxAIChat() {
     }
   };
 
-  const getZeroxAIResponse = async (newMessages: Message[], retries = ZEROXAI_API_KEYS.length): Promise<string> => {
+  const getZeroxAIResponse = async (currentMessages: Message[], retries = ZEROXAI_API_KEYS.length): Promise<string> => {
     if (retries <= 0) {
       throw new Error("All API keys are rate-limited. Please try again later.");
     }
@@ -407,7 +409,7 @@ export default function ZeroxAIChat() {
               role: 'system', 
               content: systemMessage
             },
-            ...newMessages.map(msg => ({ role: msg.role as 'user' | 'assistant', content: msg.content }))
+            ...currentMessages.map(msg => ({ role: msg.role as 'user' | 'assistant', content: msg.content }))
           ],
         },
         { signal: abortControllerRef.current.signal }
@@ -424,7 +426,7 @@ export default function ZeroxAIChat() {
       if (fetchError instanceof OpenAI.APIError && fetchError.status === 429) {
         console.warn(`API key ${currentKey} rate-limited. Rotating to next key.`);
         setCurrentApiKeyIndex((prevIndex) => (prevIndex + 1) % ZEROXAI_API_KEYS.length);
-        return getZeroxAIResponse(newMessages, retries - 1);
+        return getZeroxAIResponse(currentMessages, retries - 1);
       }
 
       console.error("API Error:", fetchError);
@@ -432,52 +434,59 @@ export default function ZeroxAIChat() {
     }
   };
 
-  const handleContinuousResponse = async (userMessageContent: string) => {
-    const userMessage: Message = {
-      id: Date.now().toString(),
-      content: userMessageContent,
-      role: 'user',
-      timestamp: new Date(),
-    };
-
-    const newMessages = [...messages, userMessage];
-    setMessages(newMessages);
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      const aiContent = await getZeroxAIResponse(newMessages);
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: (Date.now() + 1).toString(),
-          content: aiContent,
-          role: 'assistant',
-          timestamp: new Date(),
-        },
-      ]);
-    } catch (err: any) {
-      const errorMessage =
-        err.name === 'AbortError' ? 'Response Stopped.' : err.message || 'Failed to get response';
-      if(errorMessage !== 'Response Stopped.') {
-          setError(`Error: ${errorMessage}`);
+  const handleContinuousResponse = async (chunkContent: string, currentMessages: Message[]) => {
+      const messagesForAI = [...currentMessages, { id: 'chunk_user_msg', role: 'user', content: chunkContent, timestamp: new Date() }];
+      
+      setIsLoading(true);
+      setError(null);
+  
+      try {
+        const aiContent = await getZeroxAIResponse(messagesForAI);
+  
+        setMessages((prev) => {
+            if (continuousResponseMessageId.current) {
+                // Find and update the existing message
+                return prev.map(msg => 
+                    msg.id === continuousResponseMessageId.current 
+                    ? { ...msg, content: msg.content + aiContent } 
+                    : msg
+                );
+            } else {
+                // Create a new message and set its ID for future updates
+                const newMsgId = (Date.now() + 1).toString();
+                continuousResponseMessageId.current = newMsgId;
+                return [
+                  ...prev,
+                  {
+                    id: newMsgId,
+                    content: aiContent,
+                    role: 'assistant',
+                    timestamp: new Date(),
+                  },
+                ];
+            }
+        });
+  
+      } catch (err: any) {
+        const errorMessage =
+          err.name === 'AbortError' ? 'Response Stopped.' : err.message || 'Failed to get response';
+        
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 3).toString(),
+            content: errorMessage,
+            role: 'assistant',
+            timestamp: new Date(),
+          },
+        ]);
+        isContinuousResponseFlowActive.current = false;
+        continuousResponseMessageId.current = null;
+      } finally {
+        setIsLoading(false);
+        abortControllerRef.current = null;
       }
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: (Date.now() + 3).toString(),
-          content: errorMessage,
-          role: 'assistant',
-          timestamp: new Date(),
-        },
-      ]);
-      isContinuousResponseFlowActive.current = false;
-    } finally {
-      setIsLoading(false);
-      abortControllerRef.current = null;
-    }
-  };
+    };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -506,12 +515,13 @@ export default function ZeroxAIChat() {
         } else if (selectedFile.type.startsWith('text/') || selectedFile.name.match(/\.(js|ts|jsx|tsx|py|html|css|json|md)$/)) {
             const textContent = await selectedFile.text();
             fileContentForAI = `\n\n[File Content]:\n${textContent}`;
+            userMessage.content = textContent; // Set message content for continuous response
         } else {
             fileContentForAI = `\n\n[Uploaded File]: ${selectedFile.name} (${(selectedFile.size / 1024).toFixed(2)} KB)`;
         }
     }
+    
     userMessageContent = `${input}${fileContentForAI}`;
-    userMessage.content = userMessageContent;
     
     setInput('');
     setSelectedFile(null);
@@ -519,6 +529,10 @@ export default function ZeroxAIChat() {
     if (fileInputRef.current) {
         fileInputRef.current.value = '';
     }
+
+    const messageToDisplay: Message = {...userMessage, content: userMessage.originalInput || ''};
+    const newMessages = [...messages, messageToDisplay];
+    setMessages(newMessages);
 
     if (continuousResponse && userMessageContent.length > 2000) {
       const CHUNK_SIZE = 2000;
@@ -529,60 +543,19 @@ export default function ZeroxAIChat() {
       continuousResponseChunksRef.current = chunks;
       isContinuousResponseFlowActive.current = true;
 
-      // Add user message to UI immediately, but with only the original input
-      setMessages(prev => [...prev, {...userMessage, content: userMessage.originalInput || ''}]);
-
       const firstChunk = continuousResponseChunksRef.current.shift();
       if (firstChunk) {
-        // The handleContinuousResponse will now add its own user message, which we should prevent.
-        // Let's refactor handleContinuousResponse slightly. For now, let's just call the core logic.
-         setIsLoading(true);
-         setError(null);
-         try {
-           const aiContent = await getZeroxAIResponse([...messages, userMessage]);
-           setMessages(prev => [...prev, {
-             id: (Date.now() + 1).toString(),
-             content: aiContent,
-             role: 'assistant',
-             timestamp: new Date(),
-           }]);
-         } catch (err: any) {
-             const errorMessage = err.message || 'Failed to get response';
-             if(errorMessage !== 'Response Stopped.'){
-               setError(`Error: ${errorMessage}`);
-             }
-             setMessages(prev => [...prev, {
-                 id: (Date.now() + 3).toString(),
-                 content: errorMessage,
-                 role: 'assistant',
-                 timestamp: new Date(),
-             }]);
-         } finally {
-           setIsLoading(false);
-            if (
-              !isLoading &&
-              isContinuousResponseFlowActive.current &&
-              continuousResponseChunksRef.current.length > 0
-            ) {
-              const nextChunk = continuousResponseChunksRef.current.shift();
-              if (nextChunk) {
-                // This recursive call is complex, let's simplify by just handling it in the useEffect
-              } else {
-                isContinuousResponseFlowActive.current = false;
-              }
-            }
-         }
+        // Pass the messages array as it was when the user submitted
+        handleContinuousResponse(firstChunk, newMessages);
       }
       return;
     }
 
-    const newMessages = [...messages, {...userMessage, content: userMessage.originalInput || ''}];
-    setMessages(newMessages);
     setIsLoading(true);
     setError(null);
 
     try {
-      const aiContent = await getZeroxAIResponse([...messages, userMessage]);
+      const aiContent = await getZeroxAIResponse(newMessages);
       
       setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
@@ -617,6 +590,7 @@ export default function ZeroxAIChat() {
     }
     isContinuousResponseFlowActive.current = false;
     continuousResponseChunksRef.current = [];
+    continuousResponseMessageId.current = null;
     setIsLoading(false);
   };
 
