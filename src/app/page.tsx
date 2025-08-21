@@ -510,6 +510,7 @@ export default function ZeroxAIChat() {
 
     try {
       const completion = await openai.chat.completions.create({
+          // @ts-ignore
           model: ZEROXAI_MODEL,
           messages: [
             {
@@ -518,6 +519,7 @@ export default function ZeroxAIChat() {
             },
             ...currentMessages.map(msg => ({ role: msg.role as 'user' | 'assistant', content: msg.content }))
           ],
+          plugins: [{ "id": "web" }]
         },
         { signal: abortControllerRef.current.signal }
         );
