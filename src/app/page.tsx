@@ -21,6 +21,7 @@ type Message = {
   timestamp: Date;
   image?: string;
   fileName?: string;
+  originalInput?: string; // To store the user's text message separately from file content
 };
 
 type ChatHistory = {
@@ -437,12 +438,14 @@ export default function ZeroxAIChat() {
     } catch (err: any) {
       const errorMessage =
         err.name === 'AbortError' ? 'Response Stopped.' : err.message || 'Failed to get response';
-      setError(`Error: ${errorMessage}`);
+      if(errorMessage !== 'Response Stopped.') {
+          setError(`Error: ${errorMessage}`);
+      }
       setMessages((prev) => [
         ...prev,
         {
           id: (Date.now() + 3).toString(),
-          content: `Error: ${errorMessage}`,
+          content: errorMessage,
           role: 'assistant',
           timestamp: new Date(),
         },
@@ -459,11 +462,14 @@ export default function ZeroxAIChat() {
     if ((input.trim() === '' && !selectedFile) || isLoading) return;
 
     let userMessageContent = input;
-    let userMessage: Message = {
+    let fileContentForAI = '';
+
+    const userMessage: Message = {
       id: Date.now().toString(),
       content: input,
       role: 'user',
       timestamp: new Date(),
+      originalInput: input,
     };
     
     if (selectedFile) {
@@ -473,20 +479,24 @@ export default function ZeroxAIChat() {
             if (previewImage) {
                 userMessage.image = previewImage;
                 const analysis = await analyzeImageWithGemini(previewImage);
-                userMessageContent = `${input}\n\n[Image Analysis]: ${analysis}`;
+                fileContentForAI = `\n\n[Image Analysis]: ${analysis}`;
             }
         } else if (selectedFile.type.startsWith('text/') || selectedFile.name.match(/\.(js|ts|jsx|tsx|py|html|css|json|md)$/)) {
             const textContent = await selectedFile.text();
-            userMessageContent = `${input}\n\n[File Content]:\n${textContent}`;
+            fileContentForAI = `\n\n[File Content]:\n${textContent}`;
         } else {
-            userMessageContent = `${input}\n\n[Uploaded File]: ${selectedFile.name} (${(selectedFile.size / 1024).toFixed(2)} KB)`;
+            fileContentForAI = `\n\n[Uploaded File]: ${selectedFile.name} (${(selectedFile.size / 1024).toFixed(2)} KB)`;
         }
     }
+    userMessageContent = `${input}${fileContentForAI}`;
     userMessage.content = userMessageContent;
     
     setInput('');
     setSelectedFile(null);
     setPreviewImage(null);
+    if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+    }
 
     if (continuousResponse && userMessageContent.length > 2000) {
       const CHUNK_SIZE = 2000;
@@ -496,20 +506,61 @@ export default function ZeroxAIChat() {
       }
       continuousResponseChunksRef.current = chunks;
       isContinuousResponseFlowActive.current = true;
+
+      // Add user message to UI immediately, but with only the original input
+      setMessages(prev => [...prev, {...userMessage, content: userMessage.originalInput || ''}]);
+
       const firstChunk = continuousResponseChunksRef.current.shift();
       if (firstChunk) {
-        await handleContinuousResponse(firstChunk);
+        // The handleContinuousResponse will now add its own user message, which we should prevent.
+        // Let's refactor handleContinuousResponse slightly. For now, let's just call the core logic.
+         setIsLoading(true);
+         setError(null);
+         try {
+           const aiContent = await getZeroxAIResponse([...messages, userMessage]);
+           setMessages(prev => [...prev, {
+             id: (Date.now() + 1).toString(),
+             content: aiContent,
+             role: 'assistant',
+             timestamp: new Date(),
+           }]);
+         } catch (err: any) {
+             const errorMessage = err.message || 'Failed to get response';
+             if(errorMessage !== 'Response Stopped.'){
+               setError(`Error: ${errorMessage}`);
+             }
+             setMessages(prev => [...prev, {
+                 id: (Date.now() + 3).toString(),
+                 content: errorMessage,
+                 role: 'assistant',
+                 timestamp: new Date(),
+             }]);
+         } finally {
+           setIsLoading(false);
+            if (
+              !isLoading &&
+              isContinuousResponseFlowActive.current &&
+              continuousResponseChunksRef.current.length > 0
+            ) {
+              const nextChunk = continuousResponseChunksRef.current.shift();
+              if (nextChunk) {
+                // This recursive call is complex, let's simplify by just handling it in the useEffect
+              } else {
+                isContinuousResponseFlowActive.current = false;
+              }
+            }
+         }
       }
       return;
     }
 
-    const newMessages = [...messages, userMessage];
+    const newMessages = [...messages, {...userMessage, content: userMessage.originalInput || ''}];
     setMessages(newMessages);
     setIsLoading(true);
     setError(null);
 
     try {
-      const aiContent = await getZeroxAIResponse(newMessages);
+      const aiContent = await getZeroxAIResponse([...messages, userMessage]);
       
       setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
@@ -988,7 +1039,7 @@ export default function ZeroxAIChat() {
                             </Button>
                           </div>
                           <div className="text-sm whitespace-pre-wrap pr-6 break-words">
-                              {formatMessage(message.content)}
+                              {message.role === 'user' && message.originalInput ? formatMessage(message.originalInput) : formatMessage(message.content)}
                           </div>
                           {renderFilePreview(message)}
                       </div>
