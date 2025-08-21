@@ -45,3 +45,34 @@ body {
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
+
+.animated-border {
+  position: relative;
+  border-radius: 0.5rem; /* Corresponds to rounded-lg */
+  overflow: hidden;
+  padding: 1px; /* The "border" width */
+  z-index: 1;
+}
+
+.animated-border::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: conic-gradient(
+    transparent,
+    hsl(var(--primary)),
+    #9333ea, /* purple-600 */
+    transparent
+  );
+  animation: rotate 4s linear infinite;
+  z-index: -1;
+}
+
+@keyframes rotate {
+  100% {
+    transform: rotate(1turn);
+  }
+}

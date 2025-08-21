@@ -562,21 +562,23 @@ export default function ZeroxAIChat() {
       const code = match[2];
       const codeBlockId = `code-${match.index}`;
       parts.push(
-        <div key={codeBlockId} className="my-3 relative group/code bg-secondary/20 rounded-lg border border-border">
-          <div className="flex items-center justify-between bg-secondary/30 rounded-t-lg px-3 py-2">
-            <span className="text-muted-foreground text-xs font-mono">{language}</span>
-            <Button 
-              size="sm" 
-              variant="ghost" 
-              className="text-muted-foreground hover:text-foreground hover:bg-accent h-6 w-6 p-0"
-              onClick={() => copyToClipboard(code, codeBlockId)}
-            >
-              {copyStatus[codeBlockId] ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
-            </Button>
+        <div key={codeBlockId} className="my-3 animated-border">
+          <div className="relative group/code bg-secondary rounded-lg">
+            <div className="flex items-center justify-between bg-secondary/30 rounded-t-lg px-3 py-2">
+              <span className="text-muted-foreground text-xs font-mono">{language}</span>
+              <Button 
+                size="sm" 
+                variant="ghost" 
+                className="text-muted-foreground hover:text-foreground hover:bg-accent h-6 w-6 p-0"
+                onClick={() => copyToClipboard(code, codeBlockId)}
+              >
+                {copyStatus[codeBlockId] ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
+              </Button>
+            </div>
+            <pre className="p-3 overflow-x-auto bg-secondary">
+              <code className="font-code text-xs text-foreground/80">{code}</code>
+            </pre>
           </div>
-          <pre className="p-3 overflow-x-auto">
-            <code className="font-code text-xs text-foreground/80">{code}</code>
-          </pre>
         </div>
       );
 
