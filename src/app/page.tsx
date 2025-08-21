@@ -927,54 +927,54 @@ export default function ZeroxAIChat() {
                   </Button>
               </div>
               )}
-              <div className="flex items-center gap-2 mb-2">
-                <Button
+              <form onSubmit={handleSubmit} className="relative">
+                <div className="relative flex items-center w-full">
+                  <Button
                     type="button"
-                    variant={isRecording ? "destructive" : "ghost"}
+                    variant="ghost"
                     size="icon"
-                    className={`text-muted-foreground hover:text-primary h-8 w-8 ${isRecording ? 'text-red-500' : ''}`}
-                    onClick={toggleRecording}
-                >
-                    <Mic className="h-5 w-5" />
-                </Button>
-                {isRecording && <span className="text-sm text-primary animate-pulse">Recording...</span>}
-              </div>
-               <form onSubmit={handleSubmit} className="relative">
+                    className="absolute left-2 text-muted-foreground hover:text-primary h-8 w-8"
+                    onClick={triggerFileInput}
+                  >
+                    <Plus className="h-5 w-5" />
+                  </Button>
                   <Textarea
-                      value={input}
-                      onChange={(e) => setInput(e.target.value)}
-                      placeholder="Ask ZeroxAI..."
-                      className="w-full resize-none bg-secondary border-none rounded-2xl py-3 pl-12 pr-12 focus:ring-1 focus:ring-primary"
-                      rows={1}
-                      onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey) {
-                              e.preventDefault();
-                              handleSubmit(e);
-                          }
-                      }}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    placeholder="Ask ZeroxAI..."
+                    className="w-full resize-none bg-secondary border-none rounded-2xl py-3 pl-12 pr-20 focus:ring-1 focus:ring-primary"
+                    rows={1}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSubmit(e);
+                      }
+                    }}
                   />
-                  <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center">
-                      <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="text-muted-foreground hover:text-primary h-8 w-8"
-                          onClick={triggerFileInput}
-                          >
-                          <Plus className="h-5 w-5" />
-                      </Button>
+                  <div className="absolute right-12 flex items-center">
+                    <Button
+                      type="button"
+                      variant={isRecording ? 'destructive' : 'ghost'}
+                      size="icon"
+                      className={`text-muted-foreground hover:text-primary h-8 w-8 ${isRecording ? 'text-red-500' : ''}`}
+                      onClick={toggleRecording}
+                    >
+                      <Mic className="h-5 w-5" />
+                    </Button>
                   </div>
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center">
-                      <Button 
-                          type="submit" 
-                          size="icon" 
-                          className="h-8 w-8 rounded-lg bg-primary hover:bg-primary/90"
-                          disabled={(input.trim() === '' && !selectedFile) || isLoading}
-                      >
-                          <Send className="h-4 w-4" />
-                      </Button>
+                  <div className="absolute right-2 flex items-center">
+                    <Button
+                      type="submit"
+                      size="icon"
+                      className="h-8 w-8 rounded-lg bg-primary hover:bg-primary/90"
+                      disabled={(input.trim() === '' && !selectedFile) || isLoading}
+                    >
+                      <Send className="h-4 w-4" />
+                    </Button>
                   </div>
-               </form>
+                </div>
+                {isRecording && <div className="text-center text-sm text-primary animate-pulse mt-2">Recording...</div>}
+              </form>
           </div>
         </main>
   
@@ -990,3 +990,5 @@ export default function ZeroxAIChat() {
     </div>
   );
 }
+
+    
