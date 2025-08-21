@@ -121,7 +121,7 @@ export default function ZeroxAIChat() {
   const applyTheme = (themeToApply: Theme) => {
     const root = document.documentElement;
     root.style.setProperty('--background', `${themeToApply.background.h} ${themeToApply.background.s}% ${themeToApply.background.l}%`);
-    root.style.setProperty('--primary', `${themeToApply.primary.h} ${themeToapply.primary.s}% ${themeToApply.primary.l}%`);
+    root.style.setProperty('--primary', `${themeToApply.primary.h} ${themeToApply.primary.s}% ${themeToApply.primary.l}%`);
     root.style.setProperty('--accent', `${themeToApply.accent.h} ${themeToApply.accent.s}% ${themeToApply.accent.l}%`);
 
     // A bit of logic to determine foreground, border etc. based on background lightness
@@ -1440,5 +1440,3 @@ export default function ZeroxAIChat() {
     </div>
   );
 }
-
-    
