@@ -11,6 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import OpenAI from 'openai';
 import axios from 'axios';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
 
 type Message = {
   id: string;
@@ -69,7 +71,9 @@ export default function ZeroxAIChat() {
   const [showCodeExecutor, setShowCodeExecutor] = useState(false);
   const [codeToExecute, setCodeToExecute] = useState('');
   const abortControllerRef = useRef<AbortController | null>(null);
-
+  const [continuousResponse, setContinuousResponse] = useState(false);
+  const continuousResponseChunksRef = useRef<string[]>([]);
+  const isContinuousResponseFlowActive = useRef(false);
 
   useEffect(() => {
     const getBatteryInfo = async () => {
@@ -221,6 +225,21 @@ export default function ZeroxAIChat() {
     }
   }, [messages, isVoiceMode, isLoading]);
 
+  useEffect(() => {
+    if (
+      !isLoading &&
+      isContinuousResponseFlowActive.current &&
+      continuousResponseChunksRef.current.length > 0
+    ) {
+      const nextChunk = continuousResponseChunksRef.current.shift();
+      if (nextChunk) {
+        handleContinuousResponse(nextChunk);
+      } else {
+        isContinuousResponseFlowActive.current = false;
+      }
+    }
+  }, [isLoading]);
+
   const speakText = (text: string) => {
     if (speechSynthesis.speaking) {
       speechSynthesis.cancel();
@@ -345,6 +364,9 @@ export default function ZeroxAIChat() {
       return analysis;
     } catch (error) {
       console.error('Gemini analysis error:', error);
+      if (axios.isAxiosError(error) && error.response?.status === 429) {
+        return "Image analysis failed due to rate limiting. Please try again later.";
+      }
       return "Failed to analyze the image. Please try again.";
     } finally {
       setIsAnalyzing(false);
@@ -361,7 +383,6 @@ export default function ZeroxAIChat() {
       const batteryStatus = batteryInfo.charging ? 'charging' : 'not charging';
       systemMessage += `\nThe user's device battery is at ${batteryInfo.level}% and is currently ${batteryStatus}.`;
     }
-
 
     try {
       const completion = await openai.chat.completions.create({
@@ -388,67 +409,123 @@ export default function ZeroxAIChat() {
     }
   };
 
+  const handleContinuousResponse = async (userMessageContent: string) => {
+    const userMessage: Message = {
+      id: Date.now().toString(),
+      content: userMessageContent,
+      role: 'user',
+      timestamp: new Date(),
+    };
+
+    const newMessages = [...messages, userMessage];
+    setMessages(newMessages);
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const aiContent = await getZeroxAIResponse(newMessages);
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: (Date.now() + 1).toString(),
+          content: aiContent,
+          role: 'assistant',
+          timestamp: new Date(),
+        },
+      ]);
+    } catch (err: any) {
+      const errorMessage =
+        err.name === 'AbortError' ? 'Response Stopped.' : err.message || 'Failed to get response';
+      setError(`Error: ${errorMessage}`);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: (Date.now() + 3).toString(),
+          content: `Error: ${errorMessage}`,
+          role: 'assistant',
+          timestamp: new Date(),
+        },
+      ]);
+      isContinuousResponseFlowActive.current = false;
+    } finally {
+      setIsLoading(false);
+      abortControllerRef.current = null;
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if ((input.trim() === '' && !selectedFile) || isLoading) return;
 
+    let userMessageContent = input;
     let userMessage: Message = {
       id: Date.now().toString(),
       content: input,
       role: 'user',
       timestamp: new Date(),
     };
-
+    
     if (selectedFile) {
-      userMessage.fileName = selectedFile.name;
-      
-      if (selectedFile.type.startsWith('image/')) {
-        if (previewImage) {
-          userMessage.image = previewImage;
-          const analysis = await analyzeImageWithGemini(previewImage);
-          userMessage.content = `${input}\n\n[Image Analysis]: ${analysis}`;
+        userMessage.fileName = selectedFile.name;
+        
+        if (selectedFile.type.startsWith('image/')) {
+            if (previewImage) {
+                userMessage.image = previewImage;
+                const analysis = await analyzeImageWithGemini(previewImage);
+                userMessageContent = `${input}\n\n[Image Analysis]: ${analysis}`;
+            }
+        } else if (selectedFile.type.startsWith('text/') || selectedFile.name.match(/\.(js|ts|jsx|tsx|py|html|css|json|md)$/)) {
+            const textContent = await selectedFile.text();
+            userMessageContent = `${input}\n\n[File Content]:\n${textContent}`;
+        } else {
+            userMessageContent = `${input}\n\n[Uploaded File]: ${selectedFile.name} (${(selectedFile.size / 1024).toFixed(2)} KB)`;
         }
-      } else if (selectedFile.type.startsWith('text/') || selectedFile.name.match(/\.(js|ts|jsx|tsx|py|html|css|json|md)$/)) {
-        const textContent = await selectedFile.text();
-        userMessage.content = `${input}\n\n[File Content]:\n${textContent}`;
-      } else {
-        userMessage.content = `${input}\n\n[Uploaded File]: ${selectedFile.name} (${(selectedFile.size / 1024).toFixed(2)} KB)`;
+    }
+    userMessage.content = userMessageContent;
+    
+    setInput('');
+    setSelectedFile(null);
+    setPreviewImage(null);
+
+    if (continuousResponse && userMessageContent.length > 2000) {
+      const CHUNK_SIZE = 2000;
+      const chunks = [];
+      for (let i = 0; i < userMessageContent.length; i += CHUNK_SIZE) {
+        chunks.push(userMessageContent.substring(i, i + CHUNK_SIZE));
       }
+      continuousResponseChunksRef.current = chunks;
+      isContinuousResponseFlowActive.current = true;
+      const firstChunk = continuousResponseChunksRef.current.shift();
+      if (firstChunk) {
+        await handleContinuousResponse(firstChunk);
+      }
+      return;
     }
 
     const newMessages = [...messages, userMessage];
     setMessages(newMessages);
-    setInput('');
-    setSelectedFile(null);
-    setPreviewImage(null);
     setIsLoading(true);
     setError(null);
 
     try {
       const aiContent = await getZeroxAIResponse(newMessages);
       
-      if (aiContent === "Response Stopped.") {
-        setMessages(prev => [...prev, {
-          id: (Date.now() + 1).toString(),
-          content: aiContent,
-          role: 'assistant',
-          timestamp: new Date(),
-        }]);
-      } else {
-        setMessages(prev => [...prev, {
-          id: (Date.now() + 1).toString(),
-          content: aiContent,
-          role: 'assistant',
-          timestamp: new Date(),
-        }]);
-      }
+      setMessages(prev => [...prev, {
+        id: (Date.now() + 1).toString(),
+        content: aiContent,
+        role: 'assistant',
+        timestamp: new Date(),
+      }]);
+
     } catch (err: any) {
-        console.error('API Error:', err);
         const errorMessage = err.message || 'Failed to get response';
-        setError(`Error: ${errorMessage}`);
+        if(errorMessage !== 'Response Stopped.'){
+          setError(`Error: ${errorMessage}`);
+        }
         setMessages(prev => [...prev, {
             id: (Date.now() + 3).toString(),
-            content: `Error: ${errorMessage}`,
+            content: errorMessage,
             role: 'assistant',
             timestamp: new Date(),
         }]);
@@ -465,6 +542,8 @@ export default function ZeroxAIChat() {
     if (speechSynthesis.speaking) {
       speechSynthesis.cancel();
     }
+    isContinuousResponseFlowActive.current = false;
+    continuousResponseChunksRef.current = [];
     setIsLoading(false);
   };
 
@@ -806,6 +885,17 @@ export default function ZeroxAIChat() {
                         {isFullScreen ? 'Exit' : 'Enter'}
                     </Button>
                 </div>
+                <div className="flex items-center justify-between p-3 bg-background/50 rounded-lg border border-border">
+                  <div className='flex flex-col gap-1'>
+                    <Label htmlFor="continuous-response" className="font-medium">Continuous Response</Label>
+                    <p className="text-muted-foreground text-sm">Automatically continue long responses.</p>
+                  </div>
+                  <Switch
+                    id="continuous-response"
+                    checked={continuousResponse}
+                    onCheckedChange={setContinuousResponse}
+                  />
+                </div>
               </div>
             </div>
         </div>
@@ -880,7 +970,7 @@ export default function ZeroxAIChat() {
                       className={`max-w-[80%] rounded-2xl px-4 py-2.5 relative ${
                           message.role === 'user'
                           ? 'bg-primary text-primary-foreground rounded-br-none'
-                          : 'bg-secondary text-secondary-foreground rounded-bl-none'
+                          : `bg-secondary text-secondary-foreground rounded-bl-none ${message.content === 'Response Stopped.' ? 'border border-destructive/50' : ''}`
                       }`}
                       >
                           <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
