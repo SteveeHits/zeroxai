@@ -45,7 +45,7 @@ type Theme = {
   accent: ThemeColor;
 };
 
-const ZEROXAI_API_KEY = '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';
+const ZEROXAI_API_KEY = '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';
 
 const GEMINI_API_KEY = 'AIzaSyANd4BTdxxyMvI2DsPIJOpySBM-3ecof2U';
 const ZEROXAI_MODEL = 'cognitivecomputations/dolphin-mistral-24b-venice-edition:free';
