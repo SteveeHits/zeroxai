@@ -27,7 +27,7 @@ type ChatHistory = {
   createdAt: Date;
 };
 
-const ZEROXAI_API_KEY = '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';
+const ZEROXAI_API_KEY = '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';
 const GEMINI_API_KEY = 'AIzaSyBxcEi24n2IhMOpU_QtyM3H0Ov9qDsFTx8';
 const ZEROXAI_MODEL = 'cognitivecomputations/dolphin-mistral-24b-venice-edition:free';
 const GEMINI_MODEL = 'gemini-2.0-flash';
