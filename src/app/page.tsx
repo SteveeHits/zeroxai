@@ -606,6 +606,7 @@ export default function ZeroxAIChat() {
       const code = match[2];
       const codeBlockId = `code-${match.index}`;
       const isExecutable = executableLangs.includes(language);
+      const fullMatch = match[0];
 
       parts.push(
         <div key={codeBlockId} className="my-3 animated-border">
@@ -618,7 +619,7 @@ export default function ZeroxAIChat() {
                       size="sm" 
                       variant="ghost" 
                       className="text-muted-foreground hover:text-foreground hover:bg-accent h-6 w-6 p-0"
-                      onClick={() => executeCode(match[0])}
+                      onClick={() => executeCode(fullMatch)}
                     >
                     <Play className="w-3 h-3" />
                   </Button>
