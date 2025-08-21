@@ -31,7 +31,7 @@ type ChatHistory = {
 const ZEROXAI_API_KEY = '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';
 const GEMINI_API_KEY = 'AIzaSyANd4BTdxxyMvI2DsPIJOpySBM-3ecof2U';
 const ZEROXAI_MODEL = 'cognitivecomputations/dolphin-mistral-24b-venice-edition:free';
-const GEMINI_MODEL = 'gemini-2.0-flash';
+const GEMINI_MODEL = 'gemini-pro-vision';
 
 let recognition: any;
 
@@ -68,6 +68,8 @@ export default function ZeroxAIChat() {
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [showCodeExecutor, setShowCodeExecutor] = useState(false);
   const [codeToExecute, setCodeToExecute] = useState('');
+  const abortControllerRef = useRef<AbortController | null>(null);
+
 
   useEffect(() => {
     const getBatteryInfo = async () => {
@@ -320,7 +322,6 @@ export default function ZeroxAIChat() {
         `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`,
         {
           contents: [{
-            role: "user",
             parts: [
               {
                 text: "Analyze this image in detail. Describe what you see, including objects, colors, text, and any other relevant information. Be thorough and precise."
@@ -351,6 +352,7 @@ export default function ZeroxAIChat() {
   };
 
   const getZeroxAIResponse = async (newMessages: Message[]): Promise<string> => {
+    abortControllerRef.current = new AbortController();
     try {
       const completion = await openai.chat.completions.create({
           model: ZEROXAI_MODEL,
@@ -361,12 +363,17 @@ export default function ZeroxAIChat() {
             },
             ...newMessages.map(msg => ({ role: msg.role as 'user' | 'assistant', content: msg.content }))
           ],
-        });
+        },
+        { signal: abortControllerRef.current.signal }
+        );
       
       return completion.choices[0]?.message?.content || "I couldn't process that request.";
 
     } catch (fetchError: any) {
-       console.error("API Error:", fetchError);
+       if (fetchError.name === 'AbortError') {
+        return "Request was cancelled.";
+      }
+      console.error("API Error:", fetchError);
       throw new Error(fetchError.message || 'An unexpected error occurred.');
     }
   };
@@ -460,24 +467,30 @@ export default function ZeroxAIChat() {
       }]);
     } catch (err: any) {
       console.error('API Error:', err);
-      const errorMessage = err.message || 'Failed to get response';
-      setError(`Error: ${errorMessage}`);
-      setMessages(prev => [...prev, {
-          id: (Date.now() + 3).toString(),
-          content: `Error: ${errorMessage}`,
-          role: 'assistant',
-          timestamp: new Date(),
-      }]);
+      if (err.name !== 'AbortError') {
+        const errorMessage = err.message || 'Failed to get response';
+        setError(`Error: ${errorMessage}`);
+        setMessages(prev => [...prev, {
+            id: (Date.now() + 3).toString(),
+            content: `Error: ${errorMessage}`,
+            role: 'assistant',
+            timestamp: new Date(),
+        }]);
+      }
     } finally {
       setIsLoading(false);
+      abortControllerRef.current = null;
     }
   };
 
   const stopResponse = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
     if (speechSynthesis.speaking) {
       speechSynthesis.cancel();
     }
-    // We might want to add a way to stop the API request as well if possible
+    setIsLoading(false);
   };
 
   const createNewChat = () => {
@@ -628,7 +641,7 @@ export default function ZeroxAIChat() {
     }
 
     if (lastIndex < content.length) {
-      parts.push(<span key={`text-${lastIndex}`}>{content.substring(lastIndex)}</span>);
+      parts.push(<span key={`text-${lastIndex}`} className="break-words">{content.substring(lastIndex)}</span>);
     }
 
     return parts;
@@ -1050,3 +1063,5 @@ export default function ZeroxAIChat() {
     </div>
   );
 }
+
+    
