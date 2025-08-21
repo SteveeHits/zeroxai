@@ -459,21 +459,22 @@ export default function ZeroxAIChat() {
 
       const aiContent = await getZeroxAIResponse(newMessages);
       
-      setMessages(prev => [...prev, {
-        id: (Date.now() + 1).toString(),
-        content: aiContent,
-        role: 'assistant',
-        timestamp: new Date(),
-      }]);
-    } catch (err: any) {
-      if (err.name === 'AbortError') {
+      if (aiContent === "Response Stopped.") {
         setMessages(prev => [...prev, {
           id: (Date.now() + 1).toString(),
-          content: "Response Stopped.",
+          content: aiContent,
           role: 'assistant',
           timestamp: new Date(),
         }]);
       } else {
+        setMessages(prev => [...prev, {
+          id: (Date.now() + 1).toString(),
+          content: aiContent,
+          role: 'assistant',
+          timestamp: new Date(),
+        }]);
+      }
+    } catch (err: any) {
         console.error('API Error:', err);
         const errorMessage = err.message || 'Failed to get response';
         setError(`Error: ${errorMessage}`);
@@ -483,7 +484,6 @@ export default function ZeroxAIChat() {
             role: 'assistant',
             timestamp: new Date(),
         }]);
-      }
     } finally {
       setIsLoading(false);
       abortControllerRef.current = null;
