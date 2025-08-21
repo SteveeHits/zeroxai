@@ -562,8 +562,8 @@ export default function ZeroxAIChat() {
       const code = match[2];
       const codeBlockId = `code-${match.index}`;
       parts.push(
-        <div key={codeBlockId} className="my-3 relative group/code">
-          <div className="flex items-center justify-between bg-secondary/30 border border-border rounded-t-lg px-3 py-2">
+        <div key={codeBlockId} className="my-3 relative group/code bg-secondary/20 rounded-lg border border-border">
+          <div className="flex items-center justify-between bg-secondary/30 rounded-t-lg px-3 py-2">
             <span className="text-muted-foreground text-xs font-mono">{language}</span>
             <Button 
               size="sm" 
@@ -574,7 +574,7 @@ export default function ZeroxAIChat() {
               {copyStatus[codeBlockId] ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
             </Button>
           </div>
-          <pre className="bg-secondary/20 border-x border-b border-border rounded-b-lg p-3 overflow-x-auto">
+          <pre className="p-3 overflow-x-auto">
             <code className="font-code text-xs text-foreground/80">{code}</code>
           </pre>
         </div>
@@ -773,7 +773,7 @@ export default function ZeroxAIChat() {
         </div>
       )}
 
-      <div className="flex h-full w-full flex-col">
+      <div className="flex h-screen w-full flex-col">
         <header className="p-4 flex items-center justify-between border-b border-border">
             <div className="flex items-center gap-2">
                 <Button 
