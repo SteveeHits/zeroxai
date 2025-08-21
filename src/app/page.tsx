@@ -1082,123 +1082,115 @@ export default function ZeroxAIChat() {
        )}
 
       {showSettings && (
-        <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setShowSettings(false)}>
-            <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md bg-secondary border border-border rounded-lg z-50 flex flex-col shadow-lg" onClick={(e) => e.stopPropagation()}>
-              <div className="flex justify-between items-center mb-4 p-6 pb-0">
-                <h3 className="text-xl font-semibold">Settings</h3>
+        <Dialog open={showSettings} onOpenChange={setShowSettings}>
+          <DialogContent className="max-w-md flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <DialogHeader>
+              <DialogTitle>Settings</DialogTitle>
+            </DialogHeader>
+            <div className="flex-1 overflow-y-auto p-1 pr-4 space-y-4">
+              <div className="flex items-center justify-between p-3 bg-background/50 rounded-lg border border-border">
+                <div>
+                  <div className="font-medium">Voice Mode</div>
+                  <div className="text-muted-foreground text-sm">Enable text-to-speech for responses</div>
+                </div>
                 <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  onClick={() => setShowSettings(false)}
-                  className="text-muted-foreground hover:text-foreground h-8 w-8"
+                  size="sm" 
+                  variant={isVoiceMode ? "default" : "outline"}
+                  className="w-20"
+                  onClick={toggleVoiceMode}
                 >
-                  <X className="w-4 h-4" />
+                  {isVoiceMode ? 'ON' : 'OFF'}
                 </Button>
               </div>
-              <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              
+              {isVoiceMode && (
                 <div className="flex items-center justify-between p-3 bg-background/50 rounded-lg border border-border">
                   <div>
-                    <div className="font-medium">Voice Mode</div>
-                    <div className="text-muted-foreground text-sm">Enable text-to-speech for responses</div>
+                    <div className="font-medium">Voice Type</div>
+                    <div className="text-muted-foreground text-sm">Select the assistant's voice</div>
+                  </div>
+                  <Select value={voiceType} onValueChange={(value) => setVoiceType(value as 'male' | 'female')}>
+                    <SelectTrigger className="w-36">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="female">Female</SelectItem>
+                      <SelectItem value="male">Male</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+                <div className="flex items-center justify-between p-3 bg-background/50 rounded-lg border border-border">
+                  <div>
+                      <div className="font-medium">Full Screen</div>
+                      <div className="text-muted-foreground text-sm">Toggle full screen mode</div>
                   </div>
                   <Button 
-                    size="sm" 
-                    variant={isVoiceMode ? "default" : "outline"}
-                    className="w-20"
-                    onClick={toggleVoiceMode}
+                      size="sm" 
+                      variant={isFullScreen ? "default" : "outline"}
+                      className="w-20"
+                      onClick={toggleFullScreen}
                   >
-                    {isVoiceMode ? 'ON' : 'OFF'}
+                      {isFullScreen ? 'Exit' : 'Enter'}
                   </Button>
-                </div>
-                
-                {isVoiceMode && (
-                  <div className="flex items-center justify-between p-3 bg-background/50 rounded-lg border border-border">
-                    <div>
-                      <div className="font-medium">Voice Type</div>
-                      <div className="text-muted-foreground text-sm">Select the assistant's voice</div>
-                    </div>
-                    <Select value={voiceType} onValueChange={(value) => setVoiceType(value as 'male' | 'female')}>
-                      <SelectTrigger className="w-36">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="female">Female</SelectItem>
-                        <SelectItem value="male">Male</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-                 <div className="flex items-center justify-between p-3 bg-background/50 rounded-lg border border-border">
-                    <div>
-                        <div className="font-medium">Full Screen</div>
-                        <div className="text-muted-foreground text-sm">Toggle full screen mode</div>
-                    </div>
-                    <Button 
-                        size="sm" 
-                        variant={isFullScreen ? "default" : "outline"}
-                        className="w-20"
-                        onClick={toggleFullScreen}
-                    >
-                        {isFullScreen ? 'Exit' : 'Enter'}
-                    </Button>
-                </div>
-                <div className="flex items-center justify-between p-3 bg-background/50 rounded-lg border border-border">
-                  <div className='flex flex-col gap-1'>
-                    <Label htmlFor="continuous-response" className="font-medium">Continuous Response</Label>
-                    <p className="text-muted-foreground text-sm">Automatically continue long responses.</p>
-                  </div>
-                  <Switch
-                    id="continuous-response"
-                    checked={continuousResponse}
-                    onCheckedChange={setContinuousResponse}
-                  />
-                </div>
-                <Accordion type="single" collapsible className="w-full">
-                  <AccordionItem value="item-1">
-                    <AccordionTrigger>
-                      <div className="font-medium">Theme</div>
-                    </AccordionTrigger>
-                    <AccordionContent>
-                      <div className="space-y-4 p-1">
-                        <div className="space-y-3">
-                          <div className="font-medium text-sm flex items-center gap-2">
-                              Background Color
-                              <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: `hsl(${theme.background.h}, ${theme.background.s}%, ${theme.background.l}%)`}}></div>
-                          </div>
-                           <ColorSlider label="Hue" colorName="background" property="h" value={theme.background.h} max={360} />
-                           <ColorSlider label="Saturation" colorName="background" property="s" value={theme.background.s} max={100} />
-                           <ColorSlider label="Lightness" colorName="background" property="l" value={theme.background.l} max={100} />
-                        </div>
-                         <div className="space-y-3">
-                          <div className="font-medium text-sm flex items-center gap-2">
-                              Primary Color
-                              <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: `hsl(${theme.primary.h}, ${theme.primary.s}%, ${theme.primary.l}%)`}}></div>
-                          </div>
-                           <ColorSlider label="Hue" colorName="primary" property="h" value={theme.primary.h} max={360} />
-                           <ColorSlider label="Saturation" colorName="primary" property="s" value={theme.primary.s} max={100} />
-                           <ColorSlider label="Lightness" colorName="primary" property="l" value={theme.primary.l} max={100} />
-                        </div>
-                         <div className="space-y-3">
-                          <div className="font-medium text-sm flex items-center gap-2">
-                              Accent Color
-                              <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: `hsl(${theme.accent.h}, ${theme.accent.s}%, ${theme.accent.l}%)`}}></div>
-                          </div>
-                          <ColorSlider label="Hue" colorName="accent" property="h" value={theme.accent.h} max={360} />
-                          <ColorSlider label="Saturation" colorName="accent" property="s" value={theme.accent.s} max={100} />
-                          <ColorSlider label="Lightness" colorName="accent" property="l" value={theme.accent.l} max={100} />
-                        </div>
-                        <div className="flex gap-2 pt-4">
-                            <Button onClick={recommendTheme} variant="outline" size="sm"><RefreshCcw className="mr-2"/> Recommend</Button>
-                            <Button onClick={saveTheme} variant="default" size="sm"><Save className="mr-2"/> Save</Button>
-                            <Button onClick={resetTheme} variant="ghost" size="sm">Reset</Button>
-                        </div>
-                      </div>
-                    </AccordionContent>
-                  </AccordionItem>
-                </Accordion>
               </div>
+              <div className="flex items-center justify-between p-3 bg-background/50 rounded-lg border border-border">
+                <div className='flex flex-col gap-1'>
+                  <Label htmlFor="continuous-response" className="font-medium">Continuous Response</Label>
+                  <p className="text-muted-foreground text-sm">Automatically continue long responses.</p>
+                </div>
+                <Switch
+                  id="continuous-response"
+                  checked={continuousResponse}
+                  onCheckedChange={setContinuousResponse}
+                />
+              </div>
+              <Accordion type="single" collapsible className="w-full">
+                <AccordionItem value="item-1" className="border-b-0">
+                  <AccordionTrigger>
+                    <div className="font-medium">Theme</div>
+                  </AccordionTrigger>
+                  <AccordionContent>
+                    <div className="space-y-4 p-1">
+                      <div className="space-y-3">
+                        <div className="font-medium text-sm flex items-center gap-2">
+                            Background Color
+                            <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: `hsl(${theme.background.h}, ${theme.background.s}%, ${theme.background.l}%)`}}></div>
+                        </div>
+                          <ColorSlider label="Hue" colorName="background" property="h" value={theme.background.h} max={360} />
+                          <ColorSlider label="Saturation" colorName="background" property="s" value={theme.background.s} max={100} />
+                          <ColorSlider label="Lightness" colorName="background" property="l" value={theme.background.l} max={100} />
+                      </div>
+                        <div className="space-y-3">
+                        <div className="font-medium text-sm flex items-center gap-2">
+                            Primary Color
+                            <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: `hsl(${theme.primary.h}, ${theme.primary.s}%, ${theme.primary.l}%)`}}></div>
+                        </div>
+                          <ColorSlider label="Hue" colorName="primary" property="h" value={theme.primary.h} max={360} />
+                          <ColorSlider label="Saturation" colorName="primary" property="s" value={theme.primary.s} max={100} />
+                          <ColorSlider label="Lightness" colorName="primary" property="l" value={theme.primary.l} max={100} />
+                      </div>
+                        <div className="space-y-3">
+                        <div className="font-medium text-sm flex items-center gap-2">
+                            Accent Color
+                            <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: `hsl(${theme.accent.h}, ${theme.accent.s}%, ${theme.accent.l}%)`}}></div>
+                        </div>
+                        <ColorSlider label="Hue" colorName="accent" property="h" value={theme.accent.h} max={360} />
+                        <ColorSlider label="Saturation" colorName="accent" property="s" value={theme.accent.s} max={100} />
+                        <ColorSlider label="Lightness" colorName="accent" property="l" value={theme.accent.l} max={100} />
+                      </div>
+                      <div className="flex gap-2 pt-4">
+                          <Button onClick={recommendTheme} variant="outline" size="sm"><RefreshCcw className="mr-2 h-4 w-4"/> Recommend</Button>
+                          <Button onClick={saveTheme} variant="default" size="sm"><Save className="mr-2 h-4 w-4"/> Save</Button>
+                          <Button onClick={resetTheme} variant="ghost" size="sm">Reset</Button>
+                      </div>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
             </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
 
       {showCodeExecutor && (
@@ -1459,5 +1451,3 @@ export default function ZeroxAIChat() {
     </div>
   );
 }
-
-    
