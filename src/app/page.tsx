@@ -45,13 +45,7 @@ type Theme = {
   accent: ThemeColor;
 };
 
-const ZEROXAI_API_KEYS = [
-  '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',
-  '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',
-  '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',
-  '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',
-  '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'
-];
+const ZEROXAI_API_KEY = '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';
 
 const GEMINI_API_KEY = 'AIzaSyANd4BTdxxyMvI2DsPIJOpySBM-3ecof2U';
 const ZEROXAI_MODEL = 'cognitivecomputations/dolphin-mistral-24b-venice-edition:free';
@@ -99,7 +93,6 @@ export default function ZeroxAIChat() {
   const continuousResponseChunksRef = useRef<string[]>([]);
   const isContinuousResponseFlowActive = useRef(false);
   const continuousResponseMessageId = useRef<string | null>(null);
-  const [currentApiKeyIndex, setCurrentApiKeyIndex] = useState(0);
   const [theme, setTheme] = useState<Theme>(defaultTheme);
 
   const applyTheme = (themeToApply: Theme) => {
@@ -497,17 +490,12 @@ export default function ZeroxAIChat() {
     }
   };
 
-  const getZeroxAIResponse = async (currentMessages: Message[], retries = ZEROXAI_API_KEYS.length): Promise<string> => {
-    if (retries <= 0) {
-      throw new Error("All API keys are rate-limited. Please try again later.");
-    }
-
+  const getZeroxAIResponse = async (currentMessages: Message[]): Promise<string> => {
     abortControllerRef.current = new AbortController();
-    const currentKey = ZEROXAI_API_KEYS[currentApiKeyIndex];
 
     const openai = new OpenAI({
       baseURL: 'https://openrouter.ai/api/v1',
-      apiKey: currentKey,
+      apiKey: ZEROXAI_API_KEY,
       dangerouslyAllowBrowser: true,
     });
 
@@ -541,11 +529,8 @@ export default function ZeroxAIChat() {
         return "Response Stopped.";
       }
 
-      // Check for rate limit error
       if (fetchError instanceof OpenAI.APIError && fetchError.status === 429) {
-        console.warn(`API key ${currentKey} rate-limited. Rotating to next key.`);
-        setCurrentApiKeyIndex((prevIndex) => (prevIndex + 1) % ZEROXAI_API_KEYS.length);
-        return getZeroxAIResponse(currentMessages, retries - 1);
+          return "Error: 429 Rate limit exceeded. The free model usage limit has been reached. Please add credits to your OpenRouter account to unlock more requests.";
       }
 
       console.error("API Error:", fetchError);
@@ -611,27 +596,30 @@ export default function ZeroxAIChat() {
         const messageIndex = messages.findIndex(msg => msg.id === messageId);
         if (messageIndex === -1) return;
 
+        // Find the last assistant message to continue from
+        const lastAIMessageIndex = messages.slice(0, messageIndex + 1).reverse().findIndex(m => m.role === 'assistant');
+        if (lastAIMessageIndex === -1) return;
+        const lastAIMessage = messages[messageIndex - lastAIMessageIndex];
+
+
         const historyUpToMessage = messages.slice(0, messageIndex + 1);
         const continueMessage: Message = {
           id: Date.now().toString(),
-          content: 'Continue generating the response.',
+          content: 'Continue generating the response, starting from where you left off.',
           role: 'user',
           timestamp: new Date(),
         };
 
-        const newMessages = [...historyUpToMessage, continueMessage];
-
-        // We don't add the user's "Continue" message to the UI
-        // setMessages(newMessages);
+        const messagesForAI = [...historyUpToMessage, continueMessage];
 
         setIsLoading(true);
         setError(null);
 
         try {
-          const aiContent = await getZeroxAIResponse(historyUpToMessage); // Pass original history
+          const aiContent = await getZeroxAIResponse(messagesForAI); // Pass history with "continue" prompt
 
           setMessages(prev => prev.map(msg =>
-            msg.id === messageId
+            msg.id === lastAIMessage.id
             ? {...msg, content: msg.content + '\n' + aiContent}
             : msg
           ));
@@ -975,6 +963,17 @@ export default function ZeroxAIChat() {
         setSliderValue(value);
     }, [value]);
 
+    const handleSliderChange = (values: number[]) => {
+        const newValue = values[0];
+        setSliderValue(newValue);
+        handleThemeChange(colorName, property, newValue);
+    };
+
+    const handleSliderCommit = (values: number[]) => {
+        const newTheme = handleThemeChange(colorName, property, values[0]);
+        handleThemeCommit(newTheme);
+    };
+
     return (
         <div className="space-y-2">
             <div className="flex justify-between items-center text-sm">
@@ -985,14 +984,8 @@ export default function ZeroxAIChat() {
                 value={[sliderValue]}
                 max={max}
                 step={1}
-                onValueChange={(values) => {
-                    setSliderValue(values[0]);
-                    handleThemeChange(colorName, property, values[0]);
-                }}
-                onValueCommit={(values) => {
-                    const newTheme = handleThemeChange(colorName, property, values[0]);
-                    handleThemeCommit(newTheme);
-                }}
+                onValueChange={handleSliderChange}
+                onValueCommit={handleSliderCommit}
             />
         </div>
     );
