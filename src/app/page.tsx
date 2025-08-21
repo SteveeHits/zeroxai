@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from 'react';
-import { Send, Plus, Mic, Bot, Copy, History, Settings, Volume2, X, Square, Paperclip, Image, FileText, Code, Check, Trash2, Play, Wand, ChevronDown } from 'lucide-react';
+import { Send, Plus, Mic, Bot, Copy, History, Settings, Volume2, X, Square, Paperclip, Image, FileText, Code, Check, Trash2, Play, Wand, ChevronDown, RefreshCcw, Save } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,6 +13,8 @@ import OpenAI from 'openai';
 import axios from 'axios';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
+import { Slider } from '@/components/ui/slider';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 
 type Message = {
   id: string;
@@ -31,6 +33,18 @@ type ChatHistory = {
   createdAt: Date;
 };
 
+type ThemeColor = {
+  h: number;
+  s: number;
+  l: number;
+};
+
+type Theme = {
+  background: ThemeColor;
+  primary: ThemeColor;
+  accent: ThemeColor;
+};
+
 const ZEROXAI_API_KEYS = [
   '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',
   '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',
@@ -44,6 +58,12 @@ const ZEROXAI_MODEL = 'cognitivecomputations/dolphin-mistral-24b-venice-edition:
 const GEMINI_MODEL = 'gemini-pro-vision';
 
 let recognition: any;
+
+const defaultTheme: Theme = {
+  background: { h: 222, s: 89, l: 8 },
+  primary: { h: 217, s: 91, l: 60 },
+  accent: { h: 217, s: 33, l: 17 },
+};
 
 export default function ZeroxAIChat() {
   const [input, setInput] = useState('');
@@ -80,6 +100,87 @@ export default function ZeroxAIChat() {
   const isContinuousResponseFlowActive = useRef(false);
   const continuousResponseMessageId = useRef<string | null>(null);
   const [currentApiKeyIndex, setCurrentApiKeyIndex] = useState(0);
+  const [theme, setTheme] = useState<Theme>(defaultTheme);
+
+  useEffect(() => {
+    const savedTheme = localStorage.getItem('zeroxai_theme');
+    if (savedTheme) {
+      try {
+        const parsedTheme = JSON.parse(savedTheme);
+        setTheme(parsedTheme);
+        applyTheme(parsedTheme);
+      } catch (e) {
+        console.error('Failed to parse saved theme', e);
+        applyTheme(defaultTheme);
+      }
+    } else {
+       applyTheme(defaultTheme);
+    }
+  }, []);
+  
+  const applyTheme = (themeToApply: Theme) => {
+    const root = document.documentElement;
+    root.style.setProperty('--background', `${themeToApply.background.h} ${themeToApply.background.s}% ${themeToApply.background.l}%`);
+    root.style.setProperty('--primary', `${themeToApply.primary.h} ${themeToapply.primary.s}% ${themeToApply.primary.l}%`);
+    root.style.setProperty('--accent', `${themeToApply.accent.h} ${themeToApply.accent.s}% ${themeToApply.accent.l}%`);
+
+    // A bit of logic to determine foreground, border etc. based on background lightness
+    if (themeToApply.background.l > 50) {
+        // Light background
+        root.style.setProperty('--foreground', '222 89% 8%');
+        root.style.setProperty('--card', `${themeToApply.background.h} ${themeToApply.background.s}% ${themeToApply.background.l}%`);
+        root.style.setProperty('--card-foreground', '222 89% 8%');
+        root.style.setProperty('--border', `${themeToApply.background.h} ${themeToApply.background.s}% ${themeToApply.background.l - 10}%`);
+        root.style.setProperty('--input', `${themeToApply.background.h} ${themeToApply.background.s}% ${themeToApply.background.l - 5}%`);
+        root.style.setProperty('--secondary', `${themeToApply.background.h} ${themeToApply.background.s}% ${themeToApply.background.l - 5}%`);
+        root.style.setProperty('--secondary-foreground', '222 89% 8%');
+    } else {
+        // Dark background
+        root.style.setProperty('--foreground', '210 40% 98%');
+        root.style.setProperty('--card', `${themeToApply.background.h} ${themeToApply.background.s}% ${themeToApply.background.l}%`);
+        root.style.setProperty('--card-foreground', '210 40% 98%');
+        root.style.setProperty('--border', `${themeToApply.background.h} ${themeToApply.background.s}% ${themeToApply.background.l + 10}%`);
+        root.style.setProperty('--input', `${themeToApply.background.h} ${themeToApply.background.s}% ${themeToApply.background.l + 5}%`);
+        root.style.setProperty('--secondary', `${themeToApply.background.h} ${themeToApply.background.s}% ${themeToApply.background.l + 5}%`);
+        root.style.setProperty('--secondary-foreground', '210 40% 98%');
+    }
+  };
+
+  const handleThemeChange = (colorName: keyof Theme, property: keyof ThemeColor, value: number) => {
+    const newTheme = {
+      ...theme,
+      [colorName]: {
+        ...theme[colorName],
+        [property]: value
+      }
+    };
+    setTheme(newTheme);
+    applyTheme(newTheme);
+  };
+  
+  const saveTheme = () => {
+    localStorage.setItem('zeroxai_theme', JSON.stringify(theme));
+  };
+  
+  const resetTheme = () => {
+    setTheme(defaultTheme);
+    applyTheme(defaultTheme);
+    localStorage.removeItem('zeroxai_theme');
+  };
+
+  const recommendTheme = () => {
+      const newBackgroundH = Math.floor(Math.random() * 360);
+      const newPrimaryH = (newBackgroundH + 150) % 360;
+      
+      const newTheme: Theme = {
+          background: { h: newBackgroundH, s: Math.floor(Math.random() * 10) + 5, l: Math.random() > 0.5 ? Math.floor(Math.random() * 10) + 5 : Math.floor(Math.random() * 10) + 90 },
+          primary: { h: newPrimaryH, s: Math.floor(Math.random() * 30) + 70, l: Math.floor(Math.random() * 20) + 50 },
+          accent: { h: newPrimaryH, s: Math.floor(Math.random() * 20) + 50, l: Math.floor(Math.random() * 20) + 30 },
+      };
+      setTheme(newTheme);
+      applyTheme(newTheme);
+  };
+
 
   useEffect(() => {
     const getBatteryInfo = async () => {
@@ -776,7 +877,6 @@ export default function ZeroxAIChat() {
     const executableLangs = ['html', 'css', 'js', 'javascript'];
 
     while ((match = codeBlockRegex.exec(content)) !== null) {
-      const fullMatch = match[0];
       if (match.index > lastIndex) {
         parts.push(<span key={`text-${lastIndex}`}>{content.substring(lastIndex, match.index)}</span>);
       }
@@ -785,7 +885,7 @@ export default function ZeroxAIChat() {
       const code = match[2];
       const codeBlockId = `code-${match.index}`;
       const isExecutable = executableLangs.includes(language);
-      const codeToRun = fullMatch; // Capture the correct value here
+      const codeToRun = match[0]; // Capture the correct value here
 
       parts.push(
         <div key={codeBlockId} className="my-3 animated-border">
@@ -864,6 +964,21 @@ export default function ZeroxAIChat() {
     return null;
   };
 
+  const ColorSlider = ({ label, value, max, onChange }: { label: string, value: number, max: number, onChange: (value: number) => void }) => (
+    <div className="space-y-2">
+      <div className="flex justify-between items-center text-sm">
+        <Label>{label}</Label>
+        <span className="text-muted-foreground">{value}</span>
+      </div>
+      <Slider
+        value={[value]}
+        max={max}
+        step={1}
+        onValueChange={(values) => onChange(values[0])}
+      />
+    </div>
+  );
+
   return (
     <div className="flex h-screen w-full bg-background text-foreground">
        {showHistory && (
@@ -918,7 +1033,7 @@ export default function ZeroxAIChat() {
                   ) : (
                     <div className="flex justify-between items-center">
                       <div className="truncate pr-2">{chat.title}</div>
-                      <div className="flex gap-1 transition-opacity">
+                      <div className="flex gap-1">
                         <Button 
                           size="icon" 
                           variant="ghost" 
@@ -1019,6 +1134,49 @@ export default function ZeroxAIChat() {
                     onCheckedChange={setContinuousResponse}
                   />
                 </div>
+                <Accordion type="single" collapsible className="w-full">
+                  <AccordionItem value="item-1">
+                    <AccordionTrigger>
+                      <div className="font-medium">Theme</div>
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <div className="space-y-4 p-1">
+                        <div className="space-y-3">
+                          <div className="font-medium text-sm flex items-center gap-2">
+                              Background Color
+                              <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: `hsl(${theme.background.h}, ${theme.background.s}%, ${theme.background.l}%)`}}></div>
+                          </div>
+                          <ColorSlider label="Hue" value={theme.background.h} max={360} onChange={(v) => handleThemeChange('background', 'h', v)} />
+                          <ColorSlider label="Saturation" value={theme.background.s} max={100} onChange={(v) => handleThemeChange('background', 's', v)} />
+                          <ColorSlider label="Lightness" value={theme.background.l} max={100} onChange={(v) => handleThemeChange('background', 'l', v)} />
+                        </div>
+                         <div className="space-y-3">
+                          <div className="font-medium text-sm flex items-center gap-2">
+                              Primary Color
+                              <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: `hsl(${theme.primary.h}, ${theme.primary.s}%, ${theme.primary.l}%)`}}></div>
+                          </div>
+                          <ColorSlider label="Hue" value={theme.primary.h} max={360} onChange={(v) => handleThemeChange('primary', 'h', v)} />
+                          <ColorSlider label="Saturation" value={theme.primary.s} max={100} onChange={(v) => handleThemeChange('primary', 's', v)} />
+                          <ColorSlider label="Lightness" value={theme.primary.l} max={100} onChange={(v) => handleThemeChange('primary', 'l', v)} />
+                        </div>
+                         <div className="space-y-3">
+                          <div className="font-medium text-sm flex items-center gap-2">
+                              Accent Color
+                              <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: `hsl(${theme.accent.h}, ${theme.accent.s}%, ${theme.accent.l}%)`}}></div>
+                          </div>
+                          <ColorSlider label="Hue" value={theme.accent.h} max={360} onChange={(v) => handleThemeChange('accent', 'h', v)} />
+                          <ColorSlider label="Saturation" value={theme.accent.s} max={100} onChange={(v) => handleThemeChange('accent', 's', v)} />
+                          <ColorSlider label="Lightness" value={theme.accent.l} max={100} onChange={(v) => handleThemeChange('accent', 'l', v)} />
+                        </div>
+                        <div className="flex gap-2 pt-4">
+                            <Button onClick={recommendTheme} variant="outline" size="sm"><RefreshCcw className="mr-2"/> Recommend</Button>
+                            <Button onClick={saveTheme} variant="default" size="sm"><Save className="mr-2"/> Save</Button>
+                            <Button onClick={resetTheme} variant="ghost" size="sm">Reset</Button>
+                        </div>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                </Accordion>
               </div>
             </div>
         </div>
@@ -1282,3 +1440,5 @@ export default function ZeroxAIChat() {
     </div>
   );
 }
+
+    
