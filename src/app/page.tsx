@@ -516,19 +516,21 @@ export default function ZeroxAIChat() {
     
         const newMessages = [...historyUpToMessage, continueMessage];
     
-        setMessages(newMessages);
+        // We don't add the user's "Continue" message to the UI
+        // setMessages(newMessages); 
+        
         setIsLoading(true);
         setError(null);
     
         try {
-          const aiContent = await getZeroxAIResponse(newMessages);
+          const aiContent = await getZeroxAIResponse(historyUpToMessage); // Pass original history
     
-          setMessages(prev => [...prev, {
-            id: (Date.now() + 1).toString(),
-            content: aiContent,
-            role: 'assistant',
-            timestamp: new Date(),
-          }]);
+          setMessages(prev => prev.map(msg => 
+            msg.id === messageId
+            ? {...msg, content: msg.content + '\n' + aiContent}
+            : msg
+          ));
+
         } catch (err: any) {
             const errorMessage = err.message || 'Failed to get response';
             if (errorMessage !== 'Response Stopped.') {
@@ -573,13 +575,15 @@ export default function ZeroxAIChat() {
         } else if (selectedFile.type.startsWith('text/') || selectedFile.name.match(/\.(js|ts|jsx|tsx|py|html|css|json|md)$/)) {
             const textContent = await selectedFile.text();
             fileContentForAI = `\n\n[File Content]:\n${textContent}`;
-            userMessage.content = textContent; // Set message content for continuous response
+            // Set message content for continuous response, but don't show it in the UI
+            userMessage.content = fileContentForAI; 
         } else {
             fileContentForAI = `\n\n[Uploaded File]: ${selectedFile.name} (${(selectedFile.size / 1024).toFixed(2)} KB)`;
         }
     }
     
-    userMessageContent = `${input}${fileContentForAI}`;
+    // The content that goes to the AI
+    const contentForAI = `${input}${fileContentForAI}`;
     
     setInput('');
     setSelectedFile(null);
@@ -588,15 +592,17 @@ export default function ZeroxAIChat() {
         fileInputRef.current.value = '';
     }
 
+    // The message displayed in the UI should only be the user's typed input.
     const messageToDisplay: Message = {...userMessage, content: userMessage.originalInput || ''};
-    const newMessages = [...messages, messageToDisplay];
-    setMessages(newMessages);
+    const messagesForAI = [...messages, {...userMessage, content: contentForAI}];
+    setMessages([...messages, messageToDisplay]);
 
-    if (continuousResponse && userMessageContent.length > 2000) {
+
+    if (continuousResponse && contentForAI.length > 2000) {
       const CHUNK_SIZE = 2000;
       const chunks = [];
-      for (let i = 0; i < userMessageContent.length; i += CHUNK_SIZE) {
-        chunks.push(userMessageContent.substring(i, i + CHUNK_SIZE));
+      for (let i = 0; i < contentForAI.length; i += CHUNK_SIZE) {
+        chunks.push(contentForAI.substring(i, i + CHUNK_SIZE));
       }
       continuousResponseChunksRef.current = chunks;
       isContinuousResponseFlowActive.current = true;
@@ -604,7 +610,7 @@ export default function ZeroxAIChat() {
       const firstChunk = continuousResponseChunksRef.current.shift();
       if (firstChunk) {
         // Pass the messages array as it was when the user submitted
-        handleContinuousResponse(firstChunk, newMessages);
+        handleContinuousResponse(firstChunk, messagesForAI);
       }
       return;
     }
@@ -613,7 +619,7 @@ export default function ZeroxAIChat() {
     setError(null);
 
     try {
-      const aiContent = await getZeroxAIResponse(newMessages);
+      const aiContent = await getZeroxAIResponse(messagesForAI);
       
       setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
@@ -779,6 +785,7 @@ export default function ZeroxAIChat() {
       const code = match[2];
       const codeBlockId = `code-${match.index}`;
       const isExecutable = executableLangs.includes(language);
+      const codeToRun = fullMatch; // Capture the correct value here
 
       parts.push(
         <div key={codeBlockId} className="my-3 animated-border">
@@ -791,7 +798,7 @@ export default function ZeroxAIChat() {
                       size="sm" 
                       variant="ghost" 
                       className="text-muted-foreground hover:text-foreground hover:bg-accent h-6 w-6 p-0"
-                      onClick={() => executeCode(fullMatch)}
+                      onClick={() => executeCode(codeToRun)}
                     >
                     <Play className="w-3 h-3" />
                   </Button>
@@ -1275,5 +1282,3 @@ export default function ZeroxAIChat() {
     </div>
   );
 }
-
-    
