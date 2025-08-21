@@ -371,7 +371,7 @@ export default function ZeroxAIChat() {
 
     } catch (fetchError: any) {
        if (fetchError.name === 'AbortError') {
-        return "Request was cancelled.";
+        return "Response Stopped.";
       }
       console.error("API Error:", fetchError);
       throw new Error(fetchError.message || 'An unexpected error occurred.');
@@ -467,16 +467,14 @@ export default function ZeroxAIChat() {
       }]);
     } catch (err: any) {
       console.error('API Error:', err);
-      if (err.name !== 'AbortError') {
-        const errorMessage = err.message || 'Failed to get response';
-        setError(`Error: ${errorMessage}`);
-        setMessages(prev => [...prev, {
-            id: (Date.now() + 3).toString(),
-            content: `Error: ${errorMessage}`,
-            role: 'assistant',
-            timestamp: new Date(),
-        }]);
-      }
+      const errorMessage = err.message || 'Failed to get response';
+      setError(`Error: ${errorMessage}`);
+      setMessages(prev => [...prev, {
+          id: (Date.now() + 3).toString(),
+          content: `Error: ${errorMessage}`,
+          role: 'assistant',
+          timestamp: new Date(),
+      }]);
     } finally {
       setIsLoading(false);
       abortControllerRef.current = null;
