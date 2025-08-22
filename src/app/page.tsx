@@ -47,7 +47,7 @@ type Theme = {
 
 const ZEROXAI_API_KEY = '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';
 const GEMINI_API_KEY = 'AIzaSyANd4BTdxxyMvI2DsPIJOpySBM-3ecof2U';
-const ZEROXAI_MODEL = 'cognitivecomputations/dolphin-mistral-24b-venice-edition:free';
+const ZEROXAI_MODEL = 'google/gemini-pro';
 const GEMINI_MODEL = 'gemini-pro-vision';
 
 let recognition: any;
