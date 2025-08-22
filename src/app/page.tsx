@@ -44,7 +44,7 @@ type Theme = {
   accent: ThemeColor;
 };
 
-const ZEROXAI_API_KEY = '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';
+const ZEROXAI_API_KEY = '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';
 const GEMINI_API_KEY = 'AIzaSyANd4BTdxxyMvI2DsPIJOpySBM-3ecof2U';
 const ZEROXAI_MODEL = 'cognitivecomputations/dolphin-mistral-24b-venice-edition:free';
 const GEMINI_MODEL = 'gemini-pro-vision';
@@ -446,47 +446,60 @@ export default function ZeroxAIChat() {
     }
   };
 
-  const analyzeImageWithGemini = async (imageBase64: string): Promise<string> => {
+  const getGeminiResponse = async (currentMessages: Message[], imageBase64?: string): Promise<string> => {
     setIsAnalyzing(true);
+    abortControllerRef.current = new AbortController();
+
+    const lastUserMessage = currentMessages.findLast(m => m.role === 'user');
+    if (!lastUserMessage) return "No user message found.";
+
+    let promptText = lastUserMessage.content || "Analyze this image.";
+    
+    // Check if the prompt already contains analysis text to avoid re-analysis
+    if (promptText.includes("[Image Analysis]")) {
+        promptText = promptText.split("[Image Analysis]")[0].trim();
+    }
+
+
+    const requestBody: any = {
+      contents: [{
+        parts: [{ text: promptText }]
+      }]
+    };
+
+    if (imageBase64) {
+        const base64Data = imageBase64.split(',')[1];
+        requestBody.contents[0].parts.push({
+            inline_data: {
+                mime_type: "image/jpeg",
+                data: base64Data
+            }
+        });
+    }
 
     try {
-      const base64Data = imageBase64.split(',')[1];
-
-      const response = await axios.post(
-        `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`,
-        {
-          contents: [{
-            parts: [
-              {
-                text: "Analyze this image in detail. Describe what you see, including objects, colors, text, and any other relevant information. Be thorough and precise."
-              },
-              {
-                inline_data: {
-                  mime_type: "image/jpeg",
-                  data: base64Data
-                }
-              }
-            ]
-          }]
-        },
-        {
-          headers: { 'Content-Type': 'application/json' }
-        }
-      );
-
-      const analysis = response.data.candidates?.[0]?.content?.parts?.[0]?.text || "Image analysis failed. Please try again.";
-
-      return analysis;
+        const response = await axios.post(
+            `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`,
+            requestBody,
+            {
+                headers: { 'Content-Type': 'application/json' },
+                signal: abortControllerRef.current.signal,
+            }
+        );
+        return response.data.candidates?.[0]?.content?.parts?.[0]?.text || "Gemini analysis failed. Please try again.";
     } catch (error) {
-      console.error('Gemini analysis error:', error);
-      if (axios.isAxiosError(error) && error.response?.status === 429) {
-        return "Image analysis failed due to rate limiting. Please try again later.";
-      }
-      return "Failed to analyze the image. Please try again.";
+        if (axios.isCancel(error)) {
+            return "Response Stopped.";
+        }
+        console.error('Gemini API error:', error);
+        if (axios.isAxiosError(error) && error.response?.status === 429) {
+            return "Gemini API rate limit reached. Please try again later.";
+        }
+        return "Failed to get response from Gemini. Please try again.";
     } finally {
-      setIsAnalyzing(false);
+        setIsAnalyzing(false);
     }
-  };
+};
 
   const getZeroxAIResponse = async (currentMessages: Message[]): Promise<string> => {
     abortControllerRef.current = new AbortController();
@@ -511,8 +524,7 @@ export default function ZeroxAIChat() {
                         content: systemMessage
                     },
                     ...currentMessages.map(msg => ({ role: msg.role as 'user' | 'assistant', content: msg.content }))
-                ],
-                plugins: [{ "id": "web" }]
+                ]
             },
             {
                 headers: {
@@ -529,13 +541,12 @@ export default function ZeroxAIChat() {
         if (axios.isCancel(error)) {
             return "Response Stopped.";
         }
-
-        if (axios.isAxiosError(error) && error.response?.status === 429) {
-            return "Error: 429 Rate limit exceeded. The free model usage limit has been reached. Please add credits to your OpenRouter account to unlock more requests.";
-        }
-
-        console.error("API Error:", error);
-        throw new Error(error.response?.data?.error?.message || error.message || 'An unexpected error occurred.');
+        
+        console.error("OpenRouter API Error, falling back to Gemini:", error.message);
+        
+        // Fallback to Gemini on ANY error from OpenRouter
+        const lastUserMessage = currentMessages.findLast(m => m.role === 'user');
+        return getGeminiResponse(currentMessages, lastUserMessage?.image);
     }
   };
 
@@ -663,21 +674,21 @@ export default function ZeroxAIChat() {
         if (selectedFile.type.startsWith('image/')) {
             if (previewImage) {
                 userMessage.image = previewImage;
-                const analysis = await analyzeImageWithGemini(previewImage);
-                fileContentForAI = `\n\n[Image Analysis]: ${analysis}`;
+                // The analysis text will be generated if needed inside the API calls
+                // No need to do it here anymore.
             }
         } else if (selectedFile.type.startsWith('text/') || selectedFile.name.match(/\.(js|ts|jsx|tsx|py|html|css|json|md)$/)) {
             const textContent = await selectedFile.text();
             fileContentForAI = `\n\n[File Content]:\n${textContent}`;
-            // Set message content for continuous response, but don't show it in the UI
             userMessage.content = fileContentForAI;
         } else {
             fileContentForAI = `\n\n[Uploaded File]: ${selectedFile.name} (${(selectedFile.size / 1024).toFixed(2)} KB)`;
         }
     }
 
-    // The content that goes to the AI
-    const contentForAI = `${input}${fileContentForAI}`;
+    let contentForAI = `${input}${fileContentForAI}`;
+    let finalUserMessageForHistory: Message = { ...userMessage, content: contentForAI, image: previewImage ?? undefined };
+
 
     setInput('');
     setSelectedFile(null);
@@ -686,9 +697,8 @@ export default function ZeroxAIChat() {
         fileInputRef.current.value = '';
     }
 
-    // The message displayed in the UI should only be the user's typed input.
     const messageToDisplay: Message = {...userMessage, content: userMessage.originalInput || ''};
-    const messagesForAI = [...messages, {...userMessage, content: contentForAI}];
+    const messagesForAI = [...messages, finalUserMessageForHistory];
     setMessages([...messages, messageToDisplay]);
 
 
@@ -703,7 +713,6 @@ export default function ZeroxAIChat() {
 
       const firstChunk = continuousResponseChunksRef.current.shift();
       if (firstChunk) {
-        // Pass the messages array as it was when the user submitted
         handleContinuousResponse(firstChunk, messagesForAI);
       }
       return;
@@ -1046,7 +1055,7 @@ export default function ZeroxAIChat() {
                   ) : (
                     <div className="flex justify-between items-center">
                       <div className="truncate pr-2">{chat.title}</div>
-                      <div className="flex gap-1">
+                      <div className="flex items-center">
                         <Button
                           size="icon"
                           variant="ghost"
@@ -1445,5 +1454,3 @@ export default function ZeroxAIChat() {
     </div>
   );
 }
-
-    
