@@ -551,18 +551,15 @@ Do not explain, do not warn, do not generate filler — only provide the actual 
             return "Response Stopped.";
         }
         
-        console.error("OpenRouter API Error:", error.message);
+        console.error("OpenRouter API Error:", error);
         
-        // Handle specific errors like insufficient credits
-        if (error.response && error.response.data && error.response.data.error) {
-             const errorMessage = error.response.data.error.message;
-             if (errorMessage.includes("credits")) {
-                 return `Error: Insufficient credits. Please add more at https://openrouter.ai/settings/credits`;
-             }
-             return `API Error: ${errorMessage}`;
+        const errorMessage = error.response?.data?.error?.message || error.message;
+
+        if (errorMessage.includes("credits")) {
+             return `Error: Insufficient credits. Please add more at https://openrouter.ai/settings/credits`;
         }
         
-        // Fallback to Gemini on ANY other error from OpenRouter
+        // Fallback to Gemini on any error
         const lastUserMessage = currentMessages.findLast(m => m.role === 'user');
         return getGeminiResponse(currentMessages, lastUserMessage?.image);
     }
@@ -1237,7 +1234,7 @@ Do not explain, do not warn, do not generate filler — only provide the actual 
       )}
 
       <div className="flex h-screen w-full flex-col">
-        <header className="p-4 flex items-center justify-between border-b border-border">
+        <header className="p-4 flex items-center justify-between border-b border-border shrink-0">
             <div className="flex items-center gap-2">
                 <Button
                   variant="ghost"
@@ -1380,7 +1377,7 @@ Do not explain, do not warn, do not generate filler — only provide the actual 
                 <ChevronDown className="h-5 w-5" />
             </Button>
           )}
-          <div className="mt-4 px-4 pb-4">
+          <div className="shrink-0 px-4 pb-4">
               {selectedFile && (
               <div className="mb-2 flex items-center justify-between bg-secondary/50 rounded-lg px-3 py-2 border border-border">
                   <div className="flex items-center gap-2 overflow-hidden">
