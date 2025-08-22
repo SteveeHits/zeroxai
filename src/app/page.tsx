@@ -1194,10 +1194,12 @@ export default function ZeroxAIChat() {
                         <ColorSlider label="Saturation" colorName="accent" property="s" value={theme.accent.s} max={100} />
                         <ColorSlider label="Lightness" colorName="accent" property="l" value={theme.accent.l} max={100} />
                       </div>
-                      <div className="flex gap-2 pt-4">
+                      <div className="overflow-x-auto py-2">
+                        <div className="flex w-max gap-2">
                           <Button onClick={recommendTheme} variant="outline" size="sm"><RefreshCcw className="mr-2 h-4 w-4"/> Recommend</Button>
                           <Button onClick={saveTheme} variant="default" size="sm"><Save className="mr-2 h-4 w-4"/> Save</Button>
                           <Button onClick={resetTheme} variant="ghost" size="sm">Reset</Button>
+                        </div>
                       </div>
                     </div>
                   </AccordionContent>
